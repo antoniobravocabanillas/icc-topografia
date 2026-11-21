@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+
+// Read-only operator utility. Never emit authentication, raw logs or environment.
+const [deployId, ...extra] = process.argv.slice(2);
+assert.match(deployId || '', /^[a-f0-9]{24}$/); assert.equal(extra.length, 0);
+const siteId = '6b8c43fb-6083-450a-9b85-46a820fb6358';
+const r = createRequire(new URL('../node_modules/netlify-cli/package.json', import.meta.url));
+const { getAPIToken } = await import(pathToFileURL(r.resolve('@netlify/dev-utils')).href);
+const { NetlifyAPI } = await import(pathToFileURL(r.resolve('@netlify/api')).href);
+const token = await getAPIToken();
+const api = new NetlifyAPI(token);
+const deploy = await api.getSiteDeploy({ site_id: siteId, deploy_id: deployId });
+assert.equal(deploy.site_id, siteId); assert.equal(deploy.branch, 'codex/s22-evaluator-local');
+console.log(JSON.stringify({ deployId, state: deploy.state, commit: deploy.commit_ref,
+  buildId: deploy.build_id, published: deploy.published_at, failed: Boolean(deploy.error_message) }));
+const WS = r('ws');
+const events = new Set();
+await new Promise(resolve => {
+  const ws = new WS('wss://socketeer.services.netlify.com/build/logs');
+  const timer = setTimeout(() => { ws.close(); resolve(); }, 8000);
+  ws.on('open', () => ws.send(JSON.stringify({ deploy_id: deployId, site_id: siteId, access_token: token })));
+  ws.on('message', raw => {
+    let packet, entry;
+    try { packet = JSON.parse(raw.toString()); entry = JSON.parse(packet.message); } catch { return; }
+    if (!entry || !/^s(?:0[6-9]|1[0-9])(?:-[a-z]+){0,3}$/.test(entry.gate || '')) return;
+    const safe = { gate: entry.gate };
+    for (const key of ['passed', 'preflightPassed', 'acceptancePassed', 'fixturesWritten', 'hashesVerified'])
+      if (typeof entry[key] === 'boolean') safe[key] = entry[key];
+    for (const key of ['phase', 'code', 'location'])
+      if (typeof entry[key] === 'string' && /^[a-zA-Z0-9_.:-]{1,100}$/.test(entry[key])) safe[key] = entry[key];
+    const line = JSON.stringify(safe);
+    if (!events.has(line)) { events.add(line); console.log(line); }
+  });
+  ws.on('error', () => { clearTimeout(timer); console.log(JSON.stringify({ logsAvailable: false })); resolve(); });
+  ws.on('close', () => { clearTimeout(timer); resolve(); });
+});

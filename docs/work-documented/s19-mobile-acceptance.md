@@ -10,6 +10,8 @@ Existing evidence to reuse, not mislabel as a new run: `scripts/lib/s10-archive-
 
 Source gap identified before implementation: `components/terraqo/public-cv-activity-explorer.tsx` archive card currently remains horizontal on small widths, gives its image only96px square and hides the explicit detail CTA below `sm` (around lines964–1021). The S19 reference instead stacks a recognizable wide image above title/state and a visible detail action. Existing no-overflow checks alone would miss this difference. Verify the actual rendering, then adjust the bounded mobile card without changing desktop policy, authorization or route/return behavior.
 
+Fresh baseline before editing: `node scripts/test-public-archive-browser.mjs` passed at1280/375/320 against the isolated fixture on localhost3190 (responses and media mocked). Inspected `output/playwright/archive-default-375.png` against the rendered PDF page20: it confirms the narrow horizontal thumbnail and absent mobile detail CTA. The tests cover navigation/filter state but currently cannot detect that visual mismatch. This is baseline evidence only, not a new implementation or hosted acceptance.
+
 Next executable block after S18 acceptance:
 
 1. Inspect current archive/card/calendar components against the rendered reference; retain the user's inline-navigation choice.
