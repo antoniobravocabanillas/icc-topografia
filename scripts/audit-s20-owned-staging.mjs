@@ -6,10 +6,10 @@ import { parse } from 'dotenv';
 
 // Read-only inventory for one interrupted synthetic run. It is NOT a deletion
 // allowlist: every outward edge and trigger still requires operator review.
-const run = '1dbd10a7-f1a0-43e1-a1ae-417f15f8e0e2';
+const run = 'dd907429-4b16-4214-80e7-401691b93617';
 const project = 'mghdpciewbsowjrjwmwk';
 const actors = ['s13-company-', 's13-public-', 's13-scoped-', 's14-other-'].map(p => p + run);
-const workspaces = ['s13-need-a77fbc5d05936c89', actors[3]];
+const workspaces = ['s13-need-742a775b77086f36', actors[3]];
 const q = value => '"' + value.replaceAll('"', '""') + '"';
 const envPath = process.argv[2], caPath = process.argv[3], outputPath = process.argv[4];
 assert.ok(envPath && caPath && outputPath, 'Expected env file, CA file and output file');

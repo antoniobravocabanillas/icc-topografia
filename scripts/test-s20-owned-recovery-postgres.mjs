@@ -54,13 +54,13 @@ try {
  for(const token of manifest.sessionTokens){const hash=(await db.query('SELECT md5(to_jsonb(t)::text) AS hash FROM icc."VerificationToken" t WHERE identifier=$1',[token.identifier])).rows[0].hash;guards=guards.replaceAll(token.fingerprint,hash); mutations=mutations.replaceAll(token.fingerprint,hash);}
  await db.query('SET ROLE terraqo_staging_runtime');
  const before=(await db.query(artifact.observedSql)).rows;
- assert.equal(before.length,62);
+ assert.equal(before.length,76);
  await db.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
  await db.query(guards); await db.query(mutations);
  assert.equal((await db.query(artifact.observedSql)).rows.length,0);
  await db.query(artifact.graphGuard); await db.query('ROLLBACK');
  assert.deepEqual((await db.query(artifact.observedSql)).rows,before);
- console.log('PASS real PostgreSQL: 62 rows removed transactionally and rollback preserved all');
+ console.log('PASS real PostgreSQL: 76 rows removed transactionally and rollback preserved all');
  for(const [kind,target] of [['EVALUATION','TerraqoEvaluationDossier'],['NEED','TerraqoWorkNeed'],['EVIDENCE','TerraqoWorklogEntry']]) {
  await db.query('INSERT INTO icc."TerraqoConversationContext" (id,kind,"referenceId") VALUES (\'external-context\',$1,$2)',[kind,id(target)]);
  await db.query('BEGIN ISOLATION LEVEL SERIALIZABLE');

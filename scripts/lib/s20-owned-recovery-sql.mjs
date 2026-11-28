@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { verifyRecoveryManifest } from './s20-recovery-manifest.mjs';
 
-export const reviewedS20Digest = '65c8d55ad9d471cf6bdc54365b578c0f2a4e47310d8bbc173719ca4b0b36eea0';
+export const reviewedS20Digest = '1c47ed1e6272acb04165d7419e00ca3c12fd8fc7140e951fbfa3cefd219c48a3';
 const literal = value => "'" + String(value).replaceAll("'", "''") + "'";
 const order = ['TerraqoCertificateDisclosureEvent','TerraqoCertificateDisclosure','TerraqoCollaborationCertificate',
   'TerraqoClosureReference','TerraqoClosureRevision','TerraqoCollaborationClosure','TerraqoCollaborationAcceptance',
@@ -19,10 +19,10 @@ export function buildS20OwnedRecoverySql(sealed) {
   assert.equal(sealed.digest, reviewedS20Digest, 'Unreviewed snapshot');
   const m = verifyRecoveryManifest(sealed);
   assert.equal(m.project, 'mghdpciewbsowjrjwmwk');
-  assert.equal(m.run, '1dbd10a7-f1a0-43e1-a1ae-417f15f8e0e2');
+  assert.equal(m.run, 'dd907429-4b16-4214-80e7-401691b93617');
   assert.deepEqual(m.external, []);
   const nonempty = m.inventory.filter(t => t.rows.length);
-  assert.equal(nonempty.reduce((n,t) => n+t.rows.length,0),61);
+  assert.equal(nonempty.reduce((n,t) => n+t.rows.length,0),75);
   for (const t of nonempty) {
     assert.deepEqual(t.primaryKey, ['id']);
     assert.ok(order.includes(t.table.replace(/^icc\."|"$/g,'')));
