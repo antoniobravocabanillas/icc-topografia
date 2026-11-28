@@ -74,6 +74,8 @@ export function DiscoveryNeedsConsole({ contextualMessagingEnabled = false, evid
   const discoveryGeneration = useRef(0);
   const dossierGeneration = useRef(0);
   const analysisGeneration = useRef(0);
+  const analysisStartKeys = useRef(new Map<string, string>());
+  const analysisStartPending = useRef(false);
   const discoveryAbort = useRef<AbortController | null>(null);
   const activeDiscovery = useRef<{ needId: string; filters: DiscoveryFilters } | null>(null);
   const refreshDiscovery = useRef<() => void>(() => {});
@@ -85,6 +87,8 @@ export function DiscoveryNeedsConsole({ contextualMessagingEnabled = false, evid
   const [selectedRevisions, setSelectedRevisions] = useState<Record<string, string[]>>({});
   const [analysisPurposes, setAnalysisPurposes] = useState<Record<string, AnalysisPurpose>>({});
   const [analysisJobs, setAnalysisJobs] = useState<Record<string, AnalysisJob>>({});
+  const [analysisPollingPaused, setAnalysisPollingPaused] = useState<Record<string, "request" | "limit">>({});
+  const analysisPollRequests = useRef<Map<string, AbortController>>(new Map());
   const analysisPollTimers = useRef<Map<string, number>>(new Map());
   const [loading, setLoading] = useState(true);
   const [searching, setSearching] = useState(false);
@@ -132,8 +136,12 @@ export function DiscoveryNeedsConsole({ contextualMessagingEnabled = false, evid
 
   useEffect(() => { void Promise.all([loadNeeds(), loadDossiers()]); }, [loadNeeds, loadDossiers]);
   useEffect(() => () => {
+    analysisGeneration.current += 1;
     analysisPollTimers.current.forEach((timer) => window.clearTimeout(timer));
     analysisPollTimers.current.clear();
+    analysisPollRequests.current.forEach(controller => controller.abort());
+    analysisPollRequests.current.clear();
+    setAnalysisPollingPaused({});
   }, []);
 
   const selectedNeed = useMemo(() => needs.find((need) => need.id === selectedNeedId) ?? null, [needs, selectedNeedId]);
@@ -144,6 +152,9 @@ export function DiscoveryNeedsConsole({ contextualMessagingEnabled = false, evid
     analysisGeneration.current += 1;
     analysisPollTimers.current.forEach(timer => window.clearTimeout(timer));
     analysisPollTimers.current.clear();
+    analysisPollRequests.current.forEach(controller => controller.abort());
+    analysisPollRequests.current.clear();
+    setAnalysisPollingPaused({});
     setAnalysisJobs({});
     setDossiers([]);
     setMessage({ type: "error", text: "Fuente retirada o no disponible. Se ocultaron sus resultados. Revisa las fuentes vigentes; puedes continuar la evaluación manual." });
@@ -188,6 +199,9 @@ export function DiscoveryNeedsConsole({ contextualMessagingEnabled = false, evid
     analysisGeneration.current += 1;
     analysisPollTimers.current.forEach(timer => window.clearTimeout(timer));
     analysisPollTimers.current.clear();
+    analysisPollRequests.current.forEach(controller => controller.abort());
+    analysisPollRequests.current.clear();
+    setAnalysisPollingPaused({});
     setOpenedSource(null);
     setQuestionDrafts({});
     setDossiers([]);
@@ -411,52 +425,78 @@ export function DiscoveryNeedsConsole({ contextualMessagingEnabled = false, evid
   }
 
   async function pollAnalysis(dossierId: string, jobId: string, attemptsLeft = 90) {
-    if (attemptsLeft <= 0) return;
+    // A resume only reads the remembered job. Never create/retry a provider job here.
+    if (analysisPollRequests.current.has(jobId)) return;
+    const previousTimer = analysisPollTimers.current.get(jobId);
+    if (previousTimer !== undefined) window.clearTimeout(previousTimer);
+    analysisPollTimers.current.delete(jobId);
     const generation = analysisGeneration.current;
+    const controller = new AbortController();
+    analysisPollRequests.current.set(jobId, controller);
+    setAnalysisPollingPaused(current => { const next = { ...current }; delete next[jobId]; return next; });
+    const timeout = window.setTimeout(() => controller.abort(), 15_000);
+    const currentRequest = () => generation === analysisGeneration.current && analysisPollRequests.current.get(jobId) === controller;
     try {
-      const job = await api<AnalysisJob>(`/api/v1/analysis-jobs/${jobId}`, { cache: "no-store" });
-      if (generation !== analysisGeneration.current) return;
+      const job = await api<AnalysisJob>(`/api/v1/analysis-jobs/${jobId}`, { cache: "no-store", signal: controller.signal });
+      if (!currentRequest()) return;
       rememberAnalysisJob(dossierId, job);
       if (["QUEUED", "PROCESSING", "RETRY_WAIT"].includes(job.status)) {
-        const timer = window.setTimeout(() => void pollAnalysis(dossierId, jobId, attemptsLeft - 1), 2_000);
-        analysisPollTimers.current.set(jobId, timer);
+        if (attemptsLeft <= 1) {
+          setAnalysisPollingPaused(current => ({ ...current, [jobId]: "limit" }));
+        } else {
+          const timer = window.setTimeout(() => void pollAnalysis(dossierId, jobId, attemptsLeft - 1), 2_000);
+          analysisPollTimers.current.set(jobId, timer);
+        }
       } else {
-        analysisPollTimers.current.delete(jobId);
         await loadDossiers();
       }
-    } catch (error) {
-      setMessage({ type: "error", text: error instanceof Error ? error.message : "No se pudo actualizar el análisis." });
+    } catch {
+      if (!currentRequest()) return;
+      // Do not trust an error body as analysis content or discard manual fields.
+      setAnalysisPollingPaused(current => ({ ...current, [jobId]: "request" }));
+    } finally {
+      window.clearTimeout(timeout);
+      if (analysisPollRequests.current.get(jobId) === controller) analysisPollRequests.current.delete(jobId);
     }
   }
 
   async function startAnalysis(dossier: EvaluationDossier) {
-    if (!dossier.sources.length) return;
+    if (!dossier.sources.length || analysisStartPending.current) return;
     const generation = analysisGeneration.current;
+    const body = JSON.stringify({
+      dossierId: dossier.id,
+      purpose: analysisPurposes[dossier.id] ?? "EVIDENCE_SUMMARY",
+      sourceRevisionIds: dossier.sources.map((source) => source.worklogRevision.id),
+      expectedPolicies: dossier.sources.map((source) => ({
+        sourceRevisionId: source.worklogRevision.id,
+        contentHash: source.worklogRevision.contentHash,
+        accessKind: source.accessKind,
+      })),
+    });
+    // A transport failure cannot tell us whether creation committed. Reuse the
+    // exact request key until acknowledged; changed scope gets a separate key.
+    const operationKey = analysisStartKeys.current.get(body) ?? crypto.randomUUID();
+    analysisStartKeys.current.set(body, operationKey);
+    analysisStartPending.current = true;
     setSubmitting(true);
     setMessage(null);
     try {
       const job = await api<AnalysisJob>("/api/v1/analysis-jobs", {
         method: "POST",
-        headers: { "Idempotency-Key": crypto.randomUUID() },
-        body: JSON.stringify({
-          dossierId: dossier.id,
-          purpose: analysisPurposes[dossier.id] ?? "EVIDENCE_SUMMARY",
-          sourceRevisionIds: dossier.sources.map((source) => source.worklogRevision.id),
-          expectedPolicies: dossier.sources.map((source) => ({
-            sourceRevisionId: source.worklogRevision.id,
-            contentHash: source.worklogRevision.contentHash,
-            accessKind: source.accessKind,
-          })),
-        }),
+        headers: { "Idempotency-Key": operationKey },
+        body,
       });
       if (generation !== analysisGeneration.current) return;
+      analysisStartKeys.current.delete(body);
       rememberAnalysisJob(dossier.id, job);
       setMessage({ type: "success", text: job.status === "READY" ? "Propuesta analítica preparada con citas verificadas." : "Análisis en cola. Puedes seguir trabajando en modo manual." });
       if (["QUEUED", "PROCESSING", "RETRY_WAIT"].includes(job.status)) void pollAnalysis(dossier.id, job.id);
       else await loadDossiers();
     } catch (error) {
-      setMessage({ type: "error", text: error instanceof Error ? error.message : "No se pudo iniciar el análisis." });
+      if (generation !== analysisGeneration.current) return;
+      setMessage({ type: "error", text: error instanceof Error && !(error instanceof TypeError) ? error.message : "No se pudo confirmar el inicio del análisis. Puedes reintentar sin perder tu evaluación manual." });
     } finally {
+      analysisStartPending.current = false;
       setSubmitting(false);
     }
   }
@@ -466,7 +506,10 @@ export function DiscoveryNeedsConsole({ contextualMessagingEnabled = false, evid
     setSubmitting(true);
     try {
       const timer = analysisPollTimers.current.get(jobId);
-      if (timer) window.clearTimeout(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
+      analysisPollTimers.current.delete(jobId);
+      analysisPollRequests.current.get(jobId)?.abort();
+      analysisPollRequests.current.delete(jobId);
       const job = await api<AnalysisJob>(`/api/v1/analysis-jobs/${jobId}/cancel`, { method: "POST" });
       if (generation !== analysisGeneration.current) return;
       rememberAnalysisJob(dossierId, job);
@@ -577,6 +620,8 @@ export function DiscoveryNeedsConsole({ contextualMessagingEnabled = false, evid
               {evidenceAnalysisEnabled ? <AnalysisPanel
                 dossier={selectedDossier}
                 job={analysisJobs[selectedDossier.id]}
+                pollingPaused={analysisPollingPaused[analysisJobs[selectedDossier.id]?.id]}
+                onResume={(jobId) => void pollAnalysis(selectedDossier.id, jobId)}
                 purpose={analysisPurposes[selectedDossier.id] ?? "EVIDENCE_SUMMARY"}
                 busy={submitting}
                 onPurposeChange={(purpose) => setAnalysisPurposes((current) => ({ ...current, [selectedDossier.id]: purpose }))}
@@ -637,22 +682,24 @@ function EvaluationStatus({ status }: { status: EvaluationDossier["effectiveAnal
   return <p role="status" className="rounded-lg border border-[#36516b] p-3 text-sm leading-6 text-slate-300">{messages[status]}</p>;
 }
 
-function AnalysisPanel({ dossier, job, purpose, busy, onPurposeChange, onStart, onCancel, onRetry, onOpenSource, onPrepareQuestions }: {
+function AnalysisPanel({ dossier, job, pollingPaused, onResume, purpose, busy, onPurposeChange, onStart, onCancel, onRetry, onOpenSource, onPrepareQuestions }: {
+  pollingPaused?: "request" | "limit"; onResume: (jobId: string) => void;
   dossier: EvaluationDossier; job?: AnalysisJob; purpose: AnalysisPurpose; busy: boolean;
   onPurposeChange: (purpose: AnalysisPurpose) => void; onStart: () => void; onCancel: (jobId: string) => void; onRetry: (jobId: string) => void;
   onOpenSource: (sourceId: string, revisionId: string) => void; onPrepareQuestions: () => void;
 }) {
   const active = job && ["QUEUED", "PROCESSING", "RETRY_WAIT"].includes(job.status);
-  const visible = job && job.status === "READY" && dossier.effectiveAnalysisStatus !== "SOURCE_REVOKED" && !dossier.revokedSourceCount;
+  const visible = !pollingPaused && job && job.status === "READY" && dossier.effectiveAnalysisStatus !== "SOURCE_REVOKED" && !dossier.revokedSourceCount;
   const kinds = { EXPLICIT_DATA: "Documentado", DECLARATION_SUMMARY: "Declarado", PROPOSED_INTERPRETATION: "Interpretación por confirmar" } as const;
   return <section aria-labelledby="analysis-heading" className="rounded-xl border border-[#36516b] bg-[#0b1d2e] p-4">
     <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 id="analysis-heading" className="text-lg font-bold text-white">Analizador de evidencias</h3><p className="mt-2 text-sm leading-6 text-slate-300">Asistencia sobre {dossier.sources.length} {dossier.sources.length === 1 ? "fuente" : "fuentes"}. Revisa cada afirmación y su versión antes de usarla.</p></div>{job ? <JobStatus status={job.status} /> : null}</div>
     <div className="mt-4 space-y-4">
       <label className="grid gap-2 text-sm font-semibold">Finalidad del análisis<select value={purpose} onChange={event => onPurposeChange(event.target.value as AnalysisPurpose)} disabled={Boolean(active) || busy} className="min-h-11 w-full min-w-0 rounded-lg border border-[#36516b] bg-[#10263c] px-3 text-slate-100 focus-visible:ring-sky-300"><option value="EVIDENCE_SUMMARY">Resumir evidencia seleccionada</option><option value="REQUIREMENT_GAPS">Detectar información faltante</option><option value="QUESTION_DRAFTS">Proponer preguntas de confirmación</option></select></label>
       <div className="flex flex-wrap gap-2"><Button type="button" className="min-h-11 bg-blue-600 text-white hover:bg-blue-500" onClick={onStart} disabled={busy || Boolean(active) || dossier.sources.length === 0}><Sparkles className="h-4 w-4" aria-hidden />{job && ["READY", "INSUFFICIENT", "CANCELLED", "SOURCE_REVOKED"].includes(job.status) ? "Nuevo análisis" : "Analizar fuentes"}</Button>{active && job?.cancellable ? <Button type="button" variant="outline" className={darkButton} onClick={() => onCancel(job.id)} disabled={busy}><Ban className="h-4 w-4" aria-hidden />Cancelar</Button> : null}{job?.retryable ? <Button type="button" variant="outline" className={darkButton} onClick={() => onRetry(job.id)} disabled={busy}><RotateCcw className="h-4 w-4" aria-hidden />Reintentar</Button> : null}</div>
-      {active ? <p role="status" className="flex items-center gap-2 text-sm leading-6 text-sky-200"><LoaderCircle className="h-5 w-5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />Procesando fuentes. Puedes continuar la revisión manual.</p> : null}
+      {active && pollingPaused ? <div role="alert" className="space-y-3 rounded-lg border border-amber-700 p-3 text-sm leading-6 text-amber-100"><p>{pollingPaused === "limit" ? "Se alcanzó el límite de consultas de estado." : "No se pudo comprobar el estado del análisis."} La consulta está pausada; el trabajo puede seguir en curso. Puedes continuar con tus criterios, notas y fuentes originales.</p><Button type="button" variant="outline" className={darkButton} disabled={busy} onClick={() => onResume(job.id)}><RotateCcw className="h-4 w-4" aria-hidden />Reanudar consulta</Button><p className="text-xs">Consulta el mismo análisis sin crear uno nuevo.</p></div> : null}
+      {active && !pollingPaused ? <p role="status" className="flex items-center gap-2 text-sm leading-6 text-sky-200"><LoaderCircle className="h-5 w-5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />Procesando fuentes. Puedes continuar la revisión manual.</p> : null}
       {visible && job.claims.length ? <div className="space-y-3"><h4 className="font-bold">Hallazgos propuestos</h4>{job.claims.map((claim, index) => <article key={index} className="rounded-lg border border-[#36516b] p-3"><p className="text-xs font-bold text-sky-300">{kinds[claim.kind]}</p><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6">{claim.text}</p><div className="mt-2 space-y-2">{claim.citations.map((citation, citationIndex) => <div key={citationIndex}><button type="button" className="min-h-11 max-w-full rounded text-left text-sm font-semibold text-sky-300 underline underline-offset-4 hover:text-sky-100 focus-visible:ring-2 focus-visible:ring-sky-300" onClick={() => onOpenSource(citation.sourceId, citation.revisionId)}>Abrir fuente · {dossier.sources.find(source => source.id === citation.sourceId)?.worklogRevision.title || "Evidencia citada"}<span className="mt-1 block break-all text-xs font-normal">Versión {citation.revisionId}</span></button><blockquote className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-slate-300">{citation.excerpt}</blockquote></div>)}</div></article>)}</div> : null}
-      {job && ["READY", "INSUFFICIENT"].includes(job.status) && job.missing.length ? <div className="rounded-lg border border-amber-700 p-3 text-amber-100"><h4 className="font-bold">Información por confirmar</h4><ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6">{job.missing.map(item => <li key={item}>{item}</li>)}</ul></div> : null}
+      {!pollingPaused && !dossier.revokedSourceCount && dossier.effectiveAnalysisStatus !== "SOURCE_REVOKED" && job && ["READY", "INSUFFICIENT"].includes(job.status) && job.missing.length ? <div className="rounded-lg border border-amber-700 p-3 text-amber-100"><h4 className="font-bold">Información por confirmar</h4><ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6">{job.missing.map(item => <li key={item}>{item}</li>)}</ul></div> : null}
       {job?.status === "INSUFFICIENT" ? <p role="status" className="text-sm leading-6 text-amber-200">Evidencia insuficiente para una conclusión. Puedes revisar las fuentes y preparar preguntas.</p> : null}
       {job?.status === "FAILED" ? <p role="alert" className="text-sm leading-6 text-red-200">El análisis no pudo completarse. No se aplicaron resultados parciales; continúa manualmente o reintenta.</p> : null}
       {job?.status === "SOURCE_REVOKED" ? <p role="alert" className="text-sm leading-6 text-amber-200">Fuente retirada. Los resultados anteriores quedaron ocultos.</p> : null}

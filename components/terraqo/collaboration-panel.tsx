@@ -96,23 +96,50 @@ export function CollaborationPanel({
   const [cancelReason, setCancelReason] = useState<Record<string, string>>({});
   const cancelPending = useRef(new Map<string, { operationKey: string; reason: string; expectedVersion: number }>());
   const cancellationBusy = useRef(false);
+  const [accessDenied, setAccessDenied] = useState(false);
+  const accessBlocked = useRef(false);
+  const loadGeneration = useRef(0);
+
+  const recoverAuthorization = useCallback((status: number, mutation = false) => {
+    if (status !== 401 && status !== 403) return false;
+    // Invalidate remote identity, not local drafts or pending idempotency keys.
+    // Older reads must not restore rows after authorization has been lost.
+    loadGeneration.current += 1;
+    accessBlocked.current = true;
+    setAccessDenied(true);
+    setItems([]);
+    setLoading(false);
+    setMessage({ kind: "error", text: `${status === 401
+      ? "Tu sesión ya no permite consultar estas colaboraciones. Vuelve a iniciar sesión y comprueba el acceso."
+      : "Ya no tienes acceso a estas colaboraciones. Comprueba el acceso cuando se restablezca tu permiso."} Conservamos tu borrador.${mutation ? " No se pudo confirmar el resultado de la operación." : ""}` });
+    return true;
+  }, []);
 
   const load = useCallback(async () => {
+    const generation = ++loadGeneration.current;
+    if (accessBlocked.current) setLoading(true);
     try {
       const suffix = mode === "workspace" ? "?view=workspace" : "";
       const response = await fetch(`/api/v1/collaborations${suffix}`, { cache: "no-store" });
+      if (generation !== loadGeneration.current) return;
+      if (recoverAuthorization(response.status)) return;
       const payload = (await response.json().catch(() => ({}))) as Envelope<Collaboration[]>;
+      if (generation !== loadGeneration.current) return;
       if (!response.ok) {
         setMessage({ kind: "error", text: errorMessage(payload, "No se pudieron cargar las colaboraciones.") });
         return;
       }
       setItems(payload.data || []);
+      if (accessBlocked.current) setMessage(null);
+      accessBlocked.current = false;
+      setAccessDenied(false);
     } catch {
+      if (generation !== loadGeneration.current) return;
       setMessage({ kind: "error", text: "No hay conexión para cargar las colaboraciones. Revisa tu red e inténtalo nuevamente." });
     } finally {
-      setLoading(false);
+      if (generation === loadGeneration.current) setLoading(false);
     }
-  }, [mode]);
+  }, [mode, recoverAuthorization]);
 
   useEffect(() => {
     void load();
@@ -138,6 +165,7 @@ export function CollaborationPanel({
 
   async function submitProposal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (accessBlocked.current || loading || submitting) return;
     const payload = {
       ...(existing ? { expectedVersion: existing.version } : { conversationId }),
       scope,
@@ -161,6 +189,7 @@ export function CollaborationPanel({
         headers: { "Content-Type": "application/json", "Idempotency-Key": operationKey },
         body: JSON.stringify(payload),
       });
+      if (recoverAuthorization(response.status, true)) return;
       const body = (await response.json().catch(() => ({}))) as Envelope<Collaboration>;
       if (!response.ok) {
         setMessage({ kind: "error", text: errorMessage(body, "No se pudo enviar la propuesta.") });
@@ -185,6 +214,7 @@ export function CollaborationPanel({
     collaboration: Collaboration,
     action: "ACCEPT" | "REJECT" | "REQUEST_CHANGES",
   ) {
+    if (accessBlocked.current || loading || submitting) return;
     const proposal = collaboration.proposals[0];
     if (!proposal) return;
     const comment = commentById[collaboration.id]?.trim() || "";
@@ -211,6 +241,7 @@ export function CollaborationPanel({
           body: JSON.stringify(payload),
         },
       );
+      if (recoverAuthorization(response.status, true)) return;
       const body = (await response.json().catch(() => ({}))) as Envelope<Collaboration>;
       if (!response.ok)
         setMessage({ kind: "error", text: errorMessage(body, "No se pudo registrar la decisión.") });
@@ -232,7 +263,7 @@ export function CollaborationPanel({
   }
 
   async function cancel(collaboration: Collaboration) {
-    if (cancellationBusy.current || submitting) return;
+    if (accessBlocked.current || loading || cancellationBusy.current || submitting) return;
     const reason = cancelReason[collaboration.id]?.trim() || "";
     if (!reason) {
       setMessage({ kind: "error", text: "Indica el motivo de la cancelación." });
@@ -251,6 +282,7 @@ export function CollaborationPanel({
         headers: { "Content-Type": "application/json", "Idempotency-Key": pending.operationKey },
         body: JSON.stringify({ reason: pending.reason, expectedVersion: pending.expectedVersion }),
       });
+      if (recoverAuthorization(response.status, true)) return;
       const payload = await response.json().catch(() => ({})) as Envelope<Collaboration>;
       if (!response.ok) {
         if (response.status >= 400 && response.status < 500) cancelPending.current.delete(collaboration.id);
@@ -292,12 +324,19 @@ export function CollaborationPanel({
         </p>
       ) : null}
 
+      {accessDenied ? (
+        <div className="mx-5 mt-4 flex flex-wrap items-center gap-3">
+          <p className="text-sm text-slate-600">Puedes seguir editando tu borrador. Comprueba el acceso antes de enviarlo.</p>
+          <Button type="button" variant="outline" disabled={loading || submitting} onClick={() => void load()}>Comprobar acceso</Button>
+        </div>
+      ) : null}
+
       {mode === "workspace" && conversations.length ? (
         <form id="collaboration-proposal-form" onSubmit={submitProposal} className="grid grid-cols-1 gap-4 border-b p-5 [&>label]:min-w-0 [&>label]:grid-cols-1 [&_input]:min-w-0 [&_select]:min-w-0 [&_textarea]:min-w-0 lg:grid-cols-2">
           <label className="grid gap-2 text-sm font-semibold lg:col-span-2">
             Profesional y conversación
             <select aria-label="Profesional y conversación" value={conversationId} onChange={(event) => setConversationId(event.target.value)} className="min-h-11 rounded-xl border bg-white px-3 text-sm">
-              {conversations.map((conversation) => <option key={conversation.id} value={conversation.id}>{conversation.professionalName} · {conversation.label}</option>)}
+              {conversations.map((conversation, index) => <option key={conversation.id} value={conversation.id}>{accessDenied ? `Conversación ${index + 1} · acceso pendiente` : `${conversation.professionalName} · ${conversation.label}`}</option>)}
             </select>
           </label>
           <label className="grid gap-2 text-sm font-semibold lg:col-span-2">Alcance de esta versión<Textarea required minLength={12} value={scope} onChange={(event) => setScope(event.target.value)} className="min-h-28" placeholder="Describe el trabajo, límites y responsabilidades acordables." /></label>
@@ -307,8 +346,8 @@ export function CollaborationPanel({
           <label className="grid gap-2 text-sm font-semibold">Fin, si corresponde<Input type="date" value={endsOn} onChange={(event) => setEndsOn(event.target.value)} /></label>
           <label className="grid gap-2 text-sm font-semibold lg:col-span-2">Condiciones pertinentes, sin datos de pago implícitos<Textarea value={conditions} onChange={(event) => setConditions(event.target.value)} className="min-h-20" placeholder="Disponibilidad, coordinación o restricciones operativas." /></label>
           <div className="flex flex-wrap items-center justify-between gap-3 lg:col-span-2">
-            <p className="text-xs text-slate-500">{existing ? `Crearás la versión ${((existing.proposals[0]?.revisionNo || 0) + 1)}. La anterior seguirá auditable.` : "Enviar crea la versión 1 pendiente de aceptación."}</p>
-            <Button type="submit" disabled={submitting || !conversationId}><Send className="h-4 w-4" />{existing ? "Enviar nueva versión" : "Enviar propuesta"}</Button>
+            <p className="text-xs text-slate-500">{accessDenied ? "El envío queda pendiente de comprobar el acceso." : existing ? `Crearás la versión ${((existing.proposals[0]?.revisionNo || 0) + 1)}. La anterior seguirá auditable.` : "Enviar crea la versión 1 pendiente de aceptación."}</p>
+            <Button type="submit" disabled={accessDenied || loading || submitting || !conversationId}><Send className="h-4 w-4" />{existing ? "Enviar nueva versión" : "Enviar propuesta"}</Button>
           </div>
         </form>
       ) : mode === "workspace" ? (
@@ -403,7 +442,7 @@ export function CollaborationPanel({
             </article>
           );
         })}
-        {!loading && !items.length ? <div className="grid min-h-32 place-items-center p-6 text-center"><div><BriefcaseBusiness className="mx-auto h-7 w-7 text-[#0b6f68]" /><p className="mt-2 text-sm font-semibold">Aún no hay propuestas en este contexto.</p></div></div> : null}
+        {!loading && !items.length && !accessDenied ? <div className="grid min-h-32 place-items-center p-6 text-center"><div><BriefcaseBusiness className="mx-auto h-7 w-7 text-[#0b6f68]" /><p className="mt-2 text-sm font-semibold">Aún no hay propuestas en este contexto.</p></div></div> : null}
       </div>
     </section>
   );

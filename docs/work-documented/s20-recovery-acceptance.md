@@ -1,5 +1,9 @@
 # S20 recovery acceptance — current checkpoint
 
+Latest 2026-11-27 update: S19 hosted archive gate passed on its exact candidate; the historical pending statements below are superseded. S20 source ac239ea is now served in staging as release20fe819364991d2f6986335ad65f369bc20b6596 and its read-only preflight passed. The hosted lost-response journey is running separately; see s20-hosted-acceptance.md. Do not infer success from deploy readiness.
+
+Additional source-only recovery: CollaborationPanel clears remote rows and masks conversation labels on401/403, invalidates older reads, disables mutations until an explicit successful access check, and retains unsent fields and idempotency keys. Transient503/network failures preserve useful state. Browser API-mocked coverage has16 scenarios at1440/375; separate SelectionAccessBoundary coverage removes authorized DOM after401/403/404/410/network or local expiry at both widths. Full TypeScript, focused ESLint and recovery contract pass. These source changes are not included in the hosted20fe819 candidate.
+
 Reference: `02-ui-ux-pantallas.pdf`, S20. Review date:2026-11-27. This is a gap inventory, not completion.
 
 Existing contracts: `test-recovery-observability-contract.ts` passes with Node's `--conditions=react-server`; running without that condition stops at the intended server-only module boundary. `test-selection-access-recovery.ts` passes with mocked database delegates. Neither proves hosted recovery or session expiration.

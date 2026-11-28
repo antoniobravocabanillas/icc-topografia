@@ -4,6 +4,7 @@ import type { PrismaClient } from "@prisma/client";
 import { expect as baseExpect, type BrowserContext, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import type { S16Fixture } from "./s16-collaboration-fixture";
+import { waitForViewportPaint } from "./viewport-paint";
 const expect = baseExpect.configure({ timeout: 45000 });
 type Row = { id: string; digest: string; status: string; workspaceApproved: boolean; professionalApproved: boolean };
 export async function verifyDisclosureJourney(input: { origin: string; collaborationId: string; db: PrismaClient;
@@ -54,7 +55,7 @@ export async function verifyDisclosureJourney(input: { origin: string; collabora
     await professional.setViewportSize({ width, height: 1000 });
     assert.ok(await professional.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await region(professional).getByRole("heading", { name: "Compartir constancia", exact: true }).evaluate(el => el.scrollIntoView({ block: "start", behavior: "instant" }));
-    await professional.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    await waitForViewportPaint(professional);
     await professional.screenshot({ path: resolve(artifactDir, `disclosure-professional-${width}.png`) });
   }
   await send(s.other, `${base}/${first.id}/decision?view=workspace`, { action: "APPROVE", expectedDigest: first.digest }, randomUUID(), 404);

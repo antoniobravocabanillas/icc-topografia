@@ -2,6 +2,16 @@
 
 ## Latest disposition: hosted acceptance NOT established
 
+### Interrupted fixture recovery CLOSED — 2026-11-27 (America/Lima)
+
+Source `25114ea`, recovery-only staging candidate `c753a429473b8de6f7a1711f2b68172c28cb4faf`. Rehearsal build/deploy `6b0a57baa1694ca35666169b` / `6b0a57baa1694ca35666169d` emitted `s20-owned-recovery passed=true mode=rehearse phase=intact`. Commit-mode build/deploy `6b0a57f81b313ceea215a253` / `6b0a57f81b313ceea215a255` emitted `passed=true mode=clean phase=known-rows-absent`. Both builds intentionally cancelled before publication; the served application stayed at20fe819. The existing restricted runtime performed all DML, with TLS verification, SERIALIZABLE, explicit pre-snapshot table locks, exact fingerprints/IDs, inverse logical-reference checks and catalog-FK checks. No migration, role grant, trigger disabling or production change.
+
+Independent MCP readback also returned zero owned users, workspaces, collaborations, disclosure events, sessions and usage buckets. The S24 operator then removed the four objects from manifest `dddf4383-49a3-48bb-9505-bb61f1fb0962` and reported `state=cleaned` after absence verification. Recovery mode restored to off; S16 remains off and S18 is preflight. The old local backup-role permission issue remains irrelevant to this completed runtime path; do not retry the unapproved drafts.
+
+Validation before remote execution: disposable real PostgreSQL removed62 known records (61 graph rows plus one session) and rollback restored them; changed fingerprints and external logical references were rejected. Full TypeScript and focused lint passed. Independent critical review found and then verified fixes for pre-lock snapshots and inverse non-FK references. The local fixture is intentionally minimal; staging rehearsal supplied full-schema verification.
+
+Next: promote the reviewed UI recovery and bounded-viewport changes, establish an immutable preflight, then run hosted S16/S20 acceptance with a fresh owned fixture/media manifest. Recovery completion does not establish S20 acceptance or production readiness. Earlier blocked-recovery notes below are historical.
+
 ### Recovery update — 2026-11-27 (America/Lima)
 
 Read-only ownership inventory completed against the exact staging project using verified TLS and REPEATABLE READ READ ONLY. `scripts/audit-s20-owned-staging.mjs` traversed incoming foreign-key relationships across120 tables, finding61 rows in32 nonempty tables, zero outward edges beyond the discovered graph and11 noninternal trigger definitions. Session-token records are fingerprinted without exporting token values. The ignored artifact `output/s20-owned-manifest.json` has digest `60628e780c317c6e2aad183995d5175fb880211edf0d8449dd4269eedfda7e90`; integrity verification passed. Root identities and example.invalid addresses were checked, with explicit row/traversal limits. This is an inventory, NOT a deletion allowlist: a descendant graph can include unexpected records and must be compared with fixture semantics before mutation.

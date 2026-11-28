@@ -25,16 +25,24 @@ await new Promise(resolve => {
   const timer = setTimeout(() => { ws.close(); resolve(); }, 8000);
   ws.on('open', () => ws.send(JSON.stringify({ deploy_id: deployId, site_id: siteId, access_token: token })));
   ws.on('message', raw => {
-    let packet, entry;
-    try { packet = JSON.parse(raw.toString()); entry = JSON.parse(packet.message); } catch { return; }
-    if (!entry || !/^s(?:0[6-9]|1[0-9])(?:-[a-z]+){0,3}$/.test(entry.gate || '')) return;
+    let packet;
+    try { packet = JSON.parse(raw.toString()); } catch { return; }
+    if (typeof packet.message !== 'string') return;
+    // Buffered plugin stdout can contain several structural events in one packet.
+    for (const candidate of packet.message.split(/\r?\n/)) {
+    let entry;
+    try { entry = JSON.parse(candidate); } catch { continue; }
+    if (!entry || !/^s(?:0[6-9]|1[0-9]|2[0-4])(?:-[a-z0-9]+){0,3}$/.test(entry.gate || '')) continue;
     const safe = { gate: entry.gate };
-    for (const key of ['passed', 'preflightPassed', 'acceptancePassed', 'fixturesWritten', 'hashesVerified'])
+    for (const key of ['passed', 'preflightPassed', 'acceptancePassed', 'fixturesWritten', 'hashesVerified', 'controlsPassed'])
       if (typeof entry[key] === 'boolean') safe[key] = entry[key];
-    for (const key of ['phase', 'code', 'location'])
+    for (const key of ['phase', 'failedPhase', 'cleanup', 'code', 'location', 'mode', 'run'])
       if (typeof entry[key] === 'string' && /^[a-zA-Z0-9_.:-]{1,100}$/.test(entry[key])) safe[key] = entry[key];
+    for (const key of ['users', 'workspaces', 'collaborations', 'disclosures'])
+      if (Number.isSafeInteger(entry[key]) && entry[key] >= 0) safe[key] = entry[key];
     const line = JSON.stringify(safe);
     if (!events.has(line)) { events.add(line); console.log(line); }
+    }
   });
   ws.on('error', () => { clearTimeout(timer); console.log(JSON.stringify({ logsAvailable: false })); resolve(); });
   ws.on('close', () => { clearTimeout(timer); resolve(); });

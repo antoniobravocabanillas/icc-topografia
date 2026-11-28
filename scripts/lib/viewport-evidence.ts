@@ -1,5 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
+import { waitForViewportPaint } from "./viewport-paint";
 
 /** Full-page stitching can place sticky bars inside the document. Keep actual
  * viewport evidence separately, without hiding overlays or altering product CSS. */
@@ -10,7 +11,7 @@ export async function captureViewportEvidence(page: Page, prefix: string) {
     for (const [position, fraction] of [["top", 0], ["middle", 0.5], ["bottom", 1]] as const) {
       await page.evaluate(factor => window.scrollTo({ top: Math.max(0,
         document.documentElement.scrollHeight - innerHeight) * factor, behavior: "instant" }), fraction);
-      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      await waitForViewportPaint(page);
       measurements.push(await page.evaluate(label => ({
         position: label, scrollY, width: innerWidth, height: innerHeight,
         documentWidth: document.documentElement.scrollWidth,
