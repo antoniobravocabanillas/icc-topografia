@@ -6,7 +6,7 @@ import { excludes } from "./s09-visitor-reads";
 import type { ArchiveFixture } from "./s10-archive-fixtures";
 
 const check = expect.configure({ timeout: 45_000 });
-export const archiveWidths = [1440, 375, 320];
+export const archiveWidths = [1440, 375, 320, 667];
 const month = "2026-10";
 const allDays = { "2026-10-27": 1, "2026-10-28": 5, "2026-10-29": 1, "2026-10-31": 1 };
 const matchDays = { ...allDays, "2026-10-28": 1 };
@@ -79,10 +79,23 @@ export async function archiveJourney(page: Page, origin: string, f: ArchiveFixtu
   step("pagination");
   const archive = origin + "/cv/" + f.username + "/evidencias";
   const first = f.visible.slice(0, 20);
-  await page.setViewportSize({ width, height: 850 });
+  await page.setViewportSize({ width, height: width === 667 ? 375 : 850 });
   assert.equal((await page.goto(archive))?.status(), 200);
   await rows(page, first, f.visible.length);
   await fitsViewport(page);
+  const firstCard = page.locator('#record-' + first[0].id);
+  const detailAction = firstCard.getByText('Ver detalle', { exact: true });
+  await check(detailAction).toBeVisible();
+  const actionBox = await detailAction.boundingBox();
+  const cardBox = await firstCard.boundingBox();
+  assert.ok(actionBox && cardBox && actionBox.height >= 44);
+  if (width < 640) {
+    const mediaBox = await firstCard.locator(':scope > div').first().boundingBox();
+    const titleBox = await firstCard.getByRole('heading').boundingBox();
+    assert.ok(mediaBox && titleBox && mediaBox.width >= cardBox.width - 28);
+    assert.ok(titleBox.y >= mediaBox.y + mediaBox.height);
+    assert.ok(actionBox.width >= cardBox.width - 28);
+  }
   step("load-more-visible");
   const more = button(page, "Cargar más bitácoras");
   await check(more).toBeVisible();

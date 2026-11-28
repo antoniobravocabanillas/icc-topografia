@@ -21,8 +21,8 @@ const item = (i) => ({
   validations: [],
 });
 try {
-  for (const width of [1280, 375, 320]) {
-    const page = await browser.newPage({ viewport: { width, height: 850 } });
+  for (const width of [1280, 375, 320, 667]) {
+    const page = await browser.newPage({ viewport: { width, height: width === 667 ? 375 : 850 }, hasTouch: width !== 1280 });
     const requests = [];
     // Serve the actual bundled typeface; this isolated Next app has no public directory.
     await page.route("**/fonts/satoshi/*.woff2", async route => {
@@ -90,6 +90,21 @@ try {
     await expect(
       page.getByText("21 bitácoras en este resultado"),
     ).toBeVisible();
+    const firstCard = page.locator('#record-record1');
+    const detailAction = firstCard.getByText('Ver detalle', {exact:true});
+    await expect(detailAction).toBeVisible();
+    const actionBox = await detailAction.boundingBox();
+    assert.ok(actionBox && actionBox.height >= 44, 'Detail action must remain touch-sized');
+    if (width < 640) {
+      const mediaBox = await firstCard.locator('img').boundingBox();
+      const titleBox = await firstCard.getByRole('heading').boundingBox();
+      const cardBox = await firstCard.boundingBox();
+      assert.ok(mediaBox && titleBox && cardBox);
+      assert.ok(mediaBox.width >= cardBox.width - 28, 'Mobile image must span the card');
+      assert.ok(titleBox.y >= mediaBox.y + mediaBox.height, 'Mobile title must follow the image');
+      assert.ok(actionBox.width >= cardBox.width - 28, 'Mobile detail action must span the card');
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({path:`output/playwright/archive-default-${width}.png`,fullPage:false});
     await page.getByRole("button", { name: "Calendario", exact: true }).click();
     await page.getByLabel("Actividad del mes", { exact: true }).fill("2026-10");

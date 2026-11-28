@@ -961,21 +961,21 @@ export function PublicCvActivityExplorer({
                     href={href}
                     prefetch={false}
                     onClick={() => remember(item.id)}
-                    className="group flex items-start gap-4 rounded-xl border border-[#294057] bg-[#0b1b2b] p-3 hover:border-[#5986b5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7fa8ff] sm:items-center sm:gap-6"
+                    className="group flex flex-col items-stretch gap-4 rounded-xl border border-[#294057] bg-[#0b1b2b] p-3 hover:border-[#5986b5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7fa8ff] sm:flex-row sm:items-center sm:gap-6"
                   >
-                    <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-lg bg-[#101d2d] sm:h-28 sm:w-52">
+                    <div className="relative aspect-video w-full shrink-0 overflow-hidden rounded-lg bg-[#101d2d] sm:aspect-auto sm:h-28 sm:w-52">
                       {thumbnail ? (
                         <Image
                           src={`/api/public/cv/${encodeURIComponent(username)}/worklogs/${encodeURIComponent(thumbnail.id)}`}
                           alt=""
                           fill
-                          sizes="(max-width:640px) 96px,208px"
+                          sizes="(max-width:639px) calc(100vw - 58px),208px"
                           unoptimized
                           className="object-cover"
                         />
                       ) : (
                         <FileText
-                          className="m-auto mt-6 text-[#afbdcd]"
+                          className="absolute inset-0 m-auto text-[#afbdcd]"
                           size={28}
                         />
                       )}
@@ -1018,9 +1018,9 @@ export function PublicCvActivityExplorer({
                               : "Declarado"}
                       </span>
                     </div>
-                    <span className="hidden min-h-11 shrink-0 items-center gap-2 rounded-lg bg-[#2563eb] px-5 text-sm font-semibold sm:inline-flex">
+                    <span className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-[#2563eb] px-5 text-sm font-semibold">
                       <ExternalLink size={17} />
-                      Abrir
+                      Ver detalle
                     </span>
                   </Link>
                 );
