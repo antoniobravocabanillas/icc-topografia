@@ -2,6 +2,30 @@
 
 ## Latest disposition: hosted acceptance NOT established
 
+### Recovery of current run CLOSED — 2026-11-28 (America/Lima)
+
+Run `1dbd10a7-f1a0-43e1-a1ae-417f15f8e0e2` recovered using new independently reviewed manifest `65c8d55ad9d471cf6bdc54365b578c0f2a4e47310d8bbc173719ca4b0b36eea0`; two read-only inventories matched exactly. Recovery candidate `f3618eecbbbfaf44a5296d9040703c8856aa557a` rehearsed on deploy `6b0a626e9f0b4dde98cbd990` with passed=true/intact, then cleaned on `6b0a62ab2d9337532332b4dc` with passed=true/known-rows-absent. Both recovery-only builds intentionally cancelled before application publication. Existing restricted runtime, verified TLS, unchanged triggers, SERIALIZABLE and independent reconciliation were retained; no DDL, grants or production mutation.
+
+Critical review identified omitted workspace usage keys and inverse NEED/EVIDENCE references. Both now fail closed before mutation and during independent reconciliation; no automatic scope expansion. Local PostgreSQL rollback and refusal cases passed. Independent MCP readback confirmed zero owned users/workspaces/collaborations. Recovery mode restored off. All four objects of `deccbc6e-49c5-4f7e-9743-072331f2986c` were removed using its exact manifest. A local restricted-runtime probe was attempted but stopped at URL parsing because the API secret value was unavailable; no database connection or credential workaround occurred. The established hosted runtime path completed recovery.
+
+Next: promote pending UI/harness changes and rerun acceptance with observable bounded progress, fresh synthetic IDs/media, and explicit cleanup. Recovery completion does not certify the interrupted journey. The prior recovery-blocked notes below are historical.
+
+### Current run did not deliver acceptance — observation closed at2026-11-28T04:57Z
+
+Deploy `6b0a59a06da6b21d08414192` still has no exact onSuccess receipt after the runner's1,100-second bound plus observation margin. Build metadata says done=true/error=false, but the latest plugin report is the earlier preflight. Do not claim a proven timeout mechanism, successful controls, revocation, invitation acceptance or cleanup.
+
+Independent readback identifies run `1dbd10a7-f1a0-43e1-a1ae-417f15f8e0e2`, workspace `s13-need-a77fbc5d05936c89`, owner `s13-company-1dbd10a7-f1a0-43e1-a1ae-417f15f8e0e2`. It retains one CLOSED collaboration and one disclosure with CREATE at04:49:34.664Z, approvals at04:50:23.071Z and04:51:11.801Z. A diagnostic query initially assumed a nonexistent stored disclosure status; it failed read-only and was replaced by the actual event-table query. No result is inferred from that failed query.
+
+The guarded operator restored S18 preflight, S16 off and removed only this synthetic pilot from configuration, without triggering another build. This does not prove an already-served function environment changed or an existing process stopped. Media manifest `deccbc6e-49c5-4f7e-9743-072331f2986c` is retained. Never reuse the old recovery manifest for this run: capture/review a fresh exact ownership inventory and prove inactivity before any reconciliation or cleanup. No duplicate acceptance run or production mutation occurred.
+
+Local source is ahead of this hosted candidate: inline rejected-file UX, exact pending-media byte tests and bounded font-readiness checks await promotion after recovery. The partial-upload three-width rerun and restore-control8-case rerun passed; preparation7 assertions remain blocked on a refreshed immutable ledger envelope. The temporary directory `C:/Users/Binv/AppData/Local/Temp/s20-discovery-empty-dE0i15` remains because automatic review rejected the combined cleanup command (only reason: blocked by policy); its owned processes were stopped separately. No alternate deletion was attempted.
+
+### Current candidate and observation — 2026-11-27
+
+Staging candidate `a77fbc5d05936c89f0d47b48af0a395703868018` passed exact read-only preflight deploy `6b0a5872dbe91dad13d420b6`. Hosted controls deploy `6b0a59a06da6b21d08414192` published at2026-11-28T04:37:34.363Z; exact acceptance/plugin receipt is still pending at04:50Z. A read-only query confirmed the owned collaboration reached CLOSED (latest update04:47:47.469Z). This is progress, not a PASS or cleanup receipt. Fresh media manifest `deccbc6e-49c5-4f7e-9743-072331f2986c` must be retained until owned database cleanup is independently verified. Do not start a duplicate run.
+
+Separate source-only harness hardening bounds `document.fonts.ready` to five seconds; it previously had no deadline before closure screenshots. Real Chromium passed normal fonts, deliberately stalled fonts, recovery and stalled animation-frame rejection. First fixture injection hit a tsx serialization helper error, corrected by injecting the synthetic getter as browser JavaScript. Full TypeScript and focused lint passed. This is not a proven cause of hosted delay and is not present in the running immutable candidate.
+
 ### Interrupted fixture recovery CLOSED — 2026-11-27 (America/Lima)
 
 Source `25114ea`, recovery-only staging candidate `c753a429473b8de6f7a1711f2b68172c28cb4faf`. Rehearsal build/deploy `6b0a57baa1694ca35666169b` / `6b0a57baa1694ca35666169d` emitted `s20-owned-recovery passed=true mode=rehearse phase=intact`. Commit-mode build/deploy `6b0a57f81b313ceea215a253` / `6b0a57f81b313ceea215a255` emitted `passed=true mode=clean phase=known-rows-absent`. Both builds intentionally cancelled before publication; the served application stayed at20fe819. The existing restricted runtime performed all DML, with TLS verification, SERIALIZABLE, explicit pre-snapshot table locks, exact fingerprints/IDs, inverse logical-reference checks and catalog-FK checks. No migration, role grant, trigger disabling or production change.

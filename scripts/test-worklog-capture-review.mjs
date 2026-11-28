@@ -1,6 +1,11 @@
 import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+
+const fingerprint = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const originals = new Map(await Promise.all(["nivelacion.webp", "replanteo.webp"].map(async name =>
+  [name, fingerprint(await readFile(`scripts/fixtures/public-archive/media/${name}`))])));
 
 const browser = await chromium.launch();
 try {
@@ -9,16 +14,31 @@ try {
     const page = await ctx.newPage();
     const writes = [];
     let uploads = 0;
+    const attempts = [], acknowledged = [];
     await page.route("**/api/terraqo/worklog", async (route) => {
       writes.push(route.request().postDataJSON());
       await route.fulfill({ json: { data: { id: "test-record" } } });
     });
     await page.route("**/test-record/evidence", async (route) => {
       uploads++;
+      const request = route.request();
+      const body = await new Response(request.postDataBuffer(), {
+        headers: { "content-type": request.headers()["content-type"] },
+      }).formData();
+      const files = body.getAll("photos");
+      assert.equal(files.length, 1);
+      const file = files[0];
+      assert.equal(fingerprint(Buffer.from(await file.arrayBuffer())), originals.get(file.name));
+      attempts.push(file.name);
+      const rejected = uploads === (width === 375 ? 1 : 2);
+      if (!rejected) {
+        assert.ok(!acknowledged.includes(file.name), "Acknowledged media must not be uploaded again after reload");
+        acknowledged.push(file.name);
+      }
       await route.fulfill(
-        uploads === (width === 375 ? 1 : 2)
+        rejected
           ? { status: 503, json: {} }
-          : { json: { data: { media: [{ id: "ok" }] } } },
+          : { json: { data: { media: [{ id: `confirmed-${file.name}` }] } } },
       );
     });
     await page.goto("http://127.0.0.1:3218/captura");
@@ -87,6 +107,10 @@ try {
     ).toBeVisible();
     assert.equal(writes.length, 1);
     assert.equal(uploads, 3);
+    assert.deepEqual(attempts, width === 375
+      ? ["nivelacion.webp", "nivelacion.webp", "replanteo.webp"]
+      : ["nivelacion.webp", "replanteo.webp", "replanteo.webp"]);
+    assert.deepEqual(acknowledged, [...originals.keys()]);
     assert.equal(writes[0].workDate, "2024-02-29");
     assert.equal(writes[0].visibility, "PRIVATE");
     assert.ok(

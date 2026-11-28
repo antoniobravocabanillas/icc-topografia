@@ -6,6 +6,7 @@ import { PrismaClient } from "@prisma/client";
 import { chromium, expect as baseExpect, type BrowserContext, type Page, type Locator } from "@playwright/test";
 import { sharingSession } from "@/scripts/lib/s06-sharing-browser";
 import { captureViewportEvidence } from "./viewport-evidence";
+import { waitForDocumentFonts } from "./viewport-paint";
 import { seedConversation, seedCancellation, sharingSnapshot, cleanS16, ownedIds,
   type S16Fixture, type OwnedIds } from "./s16-collaboration-fixture";
 
@@ -78,7 +79,7 @@ async function captures(pages: [Page, Page], dir: string, state: string) {
   for (const width of [1440, 375, 320]) for (const [index, page] of pages.entries()) {
     await page.setViewportSize({ width, height: 1000 });
     await expect(page.locator("body")).toBeVisible();
-    await page.evaluate(async () => { await document.fonts.ready; });
+    await waitForDocumentFonts(page);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
       "Horizontal overflow in " + state + ": " + width);
     await page.screenshot({ path: resolve(dir, `${state}-${index === 0 ? "company" : "professional"}-${width}.png`), fullPage: true });
@@ -95,6 +96,9 @@ async function journey(s: Sessions, db: PrismaClient, f: S16Fixture, ids: OwnedI
   const company = await s.company.newPage(), professional = await s.professional.newPage();
   const pages: [Page, Page] = [company, professional];
   const runtimeErrors: string[] = [];
+  phase("s20-rejected-upload-retains-source");
+  const { verifyHostedRejectedUpload } = await import("./s20-hosted-upload-recovery");
+  await verifyHostedRejectedUpload(s.professional, origin, artifactDir);
   for (const page of pages) page.on("pageerror", error => runtimeErrors.push(error.name));
   const beforeSharing = await sharingSnapshot(db, f);
   assert.deepEqual(beforeSharing.memberships, [], "Professionals must remain external");

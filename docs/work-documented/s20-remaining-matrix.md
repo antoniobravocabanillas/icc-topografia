@@ -1,6 +1,24 @@
 # S20 remaining acceptance matrix
 
+## Partial media identity receipt — 2026-11-27
+
+The capture/reload suite now verifies multipart file names and SHA-256 against both original fixture files. Each successful response has a distinct media ID. At1280/320 the sequence is first file acknowledged, second rejected, second retried; at375 it is first rejected, first retried, second acknowledged. All three real Chromium cases passed: one worklog creation, exact unchanged file bytes, and no resend of an acknowledged file across reload. Focused ESLint and diff checks passed. Server was stopped and the generated fixture next-env removed. API/storage are mocked; this proves client queue behavior, not hosted media durability. This older harness still uses fallback fonts and supplies no branded visual acceptance.
+
 ## Executed follow-up —2026-11-27
+
+### Search states and rejected files
+
+`test-s20-discovery-empty-browser.mjs` passed4 browser cases (1440/375 × clearing/changing filters) with real components and mocked APIs: distinct initial/loading/empty/error states, retained filters, authorized recovery, stale selection removal, four explicit GETs per case and no automatic loops or private-field rendering. Its isolated temporary server was stopped by the parent. Temporary folder `C:/Users/Binv/AppData/Local/Temp/s20-discovery-empty-dE0i15` remains: automated review rejected a combined recursive-cleanup command; no alternate recursive deletion was attempted.
+
+The composer now associates a persistent rejection notice with both upload inputs via aria-describedby/aria-invalid, retaining accepted files and text; a valid new selection clears only that error. `test-s20-rejected-upload-browser.mjs` passed6 cases (1280/375 × type/size/cardinality), including exact retained bytes, repeated rejection, navigation back to the form and correction through either picker. Parent served actual Satoshi fonts and reviewed the375px screenshot; inline error wraps without clipping. Two infrastructure setup attempts hit an absent server and a localhost port collision before the successful isolated3193 run. Both owned servers stopped. Full TypeScript and focused lint passed. No backend/staging acceptance is inferred from these mocked APIs; this composer change is newer than a77fbc5.
+
+### Concurrent drafts revalidated
+
+`node scripts/test-worklog-draft-devices.mjs` completed successfully on a disposable local PostgreSQL cluster and real Chromium/Auth.js sessions: stale-revision conflicts, explicit CAS resolution, retained private copies, editable date, replay, simultaneous race and isolation checks all passed, followed by owned cleanup. No production or staging data was used. This supersedes the audit row's missing-current-local-run note; remote cross-device acceptance remains separate.
+
+### Partial uploads revalidated locally
+
+`node scripts/test-worklog-capture-review.mjs` passed at1280/375/320 against the isolated capture fixture, with mocked worklog/media APIs: offline capture, gallery restoration after reload, retained date/result, explicit private visibility, one creation request and three upload attempts after injected503. The server stopped and generated next-env was removed. These assertions establish local recovery, not durable hosted media or exact file-identity deduplication. Fixture fonts returned404, so this run does not establish branded visual acceptance; prior actual-font visual receipts are separate.
 
 ### Initial analysis creation recovery
 

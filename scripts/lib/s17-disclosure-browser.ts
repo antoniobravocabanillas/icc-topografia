@@ -46,18 +46,22 @@ export async function verifyDisclosureJourney(input: { origin: string; collabora
   await region(professional).getByRole("button", { name: "Autorizar como profesional", exact: true }).click();
   await expect(region(professional).getByText("Disponible", { exact: true })).toBeVisible();
   const publicValue = await read(first, s.anonymous, 200);
+  console.log("S17_DISCLOSURE_STEP authorized-public-read");
   assert.deepEqual(Object.keys(publicValue), ["fields"]); assert.deepEqual(Object.keys(publicValue.fields), ["scope"]);
   const visitor = await s.anonymous.newPage();
-  await visitor.goto(origin + `/constancias/${first.id}`);
+  console.log("S17_DISCLOSURE_STEP visitor-navigation");
+  await visitor.goto(origin + `/constancias/${first.id}`, { waitUntil: "domcontentloaded", timeout: 45_000 });
   await expect(visitor.getByText(publicValue.fields.scope, { exact: true })).toBeVisible();
   assert.equal(await visitor.locator("dt").count(), 1);
   for (const width of [1440, 375, 320]) {
+    console.log("S17_DISCLOSURE_STEP responsive-capture");
     await professional.setViewportSize({ width, height: 1000 });
     assert.ok(await professional.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await region(professional).getByRole("heading", { name: "Compartir constancia", exact: true }).evaluate(el => el.scrollIntoView({ block: "start", behavior: "instant" }));
     await waitForViewportPaint(professional);
-    await professional.screenshot({ path: resolve(artifactDir, `disclosure-professional-${width}.png`) });
+    await professional.screenshot({ path: resolve(artifactDir, `disclosure-professional-${width}.png`), timeout: 45_000 });
   }
+  console.log("S17_DISCLOSURE_STEP isolation-and-database-guards");
   await send(s.other, `${base}/${first.id}/decision?view=workspace`, { action: "APPROVE", expectedDigest: first.digest }, randomUUID(), 404);
   await send(s.anonymous, `${base}/${first.id}/decision`, { action: "APPROVE", expectedDigest: first.digest }, randomUUID(), 401);
   await send(s.professional, `${base}/${first.id}/decision`, { action: "REVOKE", expectedDigest: "a".repeat(64) }, randomUUID(), 409);

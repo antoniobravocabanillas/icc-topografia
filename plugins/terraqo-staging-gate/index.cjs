@@ -1,10 +1,11 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Netlify loads this local plugin through its CommonJS entrypoint. */
 const { spawnSync } = require("node:child_process");
+const { runWithSafeProgress } = require("./safe-progress.cjs");
 const { resolve } = require("node:path");
 const { assertProductionEnvironment } = require("./production-environment.cjs");
 const stagingSite = "6b8c43fb-6083-450a-9b85-46a820fb6358";
 
-function run(stage, { utils }) {
+async function run(stage, { utils }) {
   if (stage === "prepare") {
     try { assertProductionEnvironment(process.env); }
     catch (error) { utils.build.failBuild(error.message); return; }
@@ -27,12 +28,11 @@ function run(stage, { utils }) {
     if (generation.status !== 0) { utils.build.failBuild("Pinned Prisma client generation failed before staging preflight."); return; }
     console.log("PASS generated Prisma client from current staging source before preflight.");
   }
-  const result = spawnSync(process.execPath, ["--import", "tsx", resolve(runner), stage], {
+  const result = await runWithSafeProgress(process.execPath, ["--import", "tsx", resolve(runner), stage], {
     cwd: process.cwd(), env: process.env, encoding: "utf8", timeout: 1_100_000, shell: false,
   });
-  // The runner emits structural diagnostics only; retain them in the plugin
-  // summary as well because hosted build logs may end before onSuccess.
-  if (result.stdout) console.log(result.stdout);
+  // Raw output is retained only in bounded buffers for the structural summary.
+  // The helper emits allowlisted progress while the runner is still active.
   const diagnostics = `${result.stdout || ""}\n${result.stderr || ""}`;
   const attentionSteps = [];
   for (const line of diagnostics.split(/\r?\n/)) {

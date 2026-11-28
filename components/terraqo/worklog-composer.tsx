@@ -5,6 +5,7 @@ import {
   FormEvent,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -107,6 +108,9 @@ export function WorklogComposer({
   const pendingPhotos = useRef<File[]>([]);
   const [saved, setSaved] = useState(false);
   const [message, setMessage] = useState("");
+  const [uploadError, setUploadError] = useState("");
+  const uploadHintId = useId();
+  const uploadErrorId = useId();
   const [photoFiles, setPhotoFiles] = useState<File[]>([]);
   const photoFilesRef = useRef<File[]>([]);
   const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
@@ -341,9 +345,9 @@ export function WorklogComposer({
       const combined = [...photoFiles, ...selected];
       validateWorklogPhotos(combined);
       setPhotoFiles(combined);
-      setMessage("");
+      setUploadError("");
     } catch (error) {
-      setMessage((error as Error).message);
+      setUploadError((error as Error).message);
     }
   }
 
@@ -676,13 +680,20 @@ export function WorklogComposer({
                   type="file"
                   accept={["image/jpeg", "image/png", "image/webp", "image/avif", ...WORKLOG_CLIP_TYPES].join(",")}
                   multiple
+                  aria-invalid={uploadError ? true : undefined}
+                  aria-describedby={`${uploadHintId}${uploadError ? ` ${uploadErrorId}` : ""}`}
                   onChange={selectPhotos}
                   className="block w-full min-w-0 text-sm file:mb-2 file:mr-4 file:min-h-11 file:w-full file:rounded-xl file:border-0 file:bg-primary file:px-4 file:py-2 file:font-bold file:text-primary-foreground sm:file:mb-0 sm:file:w-auto sm:file:rounded-md"
                 />
-                <small className="mt-2 block">
+                <small id={uploadHintId} className="mt-2 block">
                   Hasta 6 archivos. Fotos JPG, PNG, WEBP o AVIF de hasta 8 MB. Audio y video WebM o MP4 de hasta 3 MB por clip.
                 </small>
               </span>
+              {uploadError ? (
+                <span id={uploadErrorId} role="alert" className="min-w-0 break-words text-sm font-medium text-destructive [overflow-wrap:anywhere]">
+                  {uploadError} Selecciona archivos compatibles dentro de los límites indicados. El texto y las evidencias ya añadidas se conservan.
+                </span>
+              ) : null}
             </label>
             <label className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border bg-slate-50 px-4 py-2 text-sm font-semibold focus-within:ring-2">
               <Camera size={18} aria-hidden="true" />
@@ -691,6 +702,8 @@ export function WorklogComposer({
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/avif"
                 capture="environment"
+                aria-invalid={uploadError ? true : undefined}
+                aria-describedby={`${uploadHintId}${uploadError ? ` ${uploadErrorId}` : ""}`}
                 onChange={selectPhotos}
                 className="sr-only"
               />
