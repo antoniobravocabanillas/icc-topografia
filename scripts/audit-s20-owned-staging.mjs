@@ -6,10 +6,11 @@ import { parse } from 'dotenv';
 
 // Read-only inventory for one interrupted synthetic run. It is NOT a deletion
 // allowlist: every outward edge and trigger still requires operator review.
-const run = 'dd907429-4b16-4214-80e7-401691b93617';
+const run = 'cb787730-323a-42c4-b6db-16ce7d6c0d64';
 const project = 'mghdpciewbsowjrjwmwk';
-const actors = ['s13-company-', 's13-public-', 's13-scoped-', 's14-other-'].map(p => p + run);
-const workspaces = ['s13-need-742a775b77086f36', actors[3]];
+const workspace = 's17-partition-' + run;
+const actors = [workspace+'-owner', workspace+'-author', workspace+'-outsider'];
+const workspaces = [workspace, workspace+'-other'];
 const q = value => '"' + value.replaceAll('"', '""') + '"';
 const envPath = process.argv[2], caPath = process.argv[3], outputPath = process.argv[4];
 assert.ok(envPath && caPath && outputPath, 'Expected env file, CA file and output file');
@@ -31,11 +32,11 @@ try {
   const identity = (await db.query('select current_database() as database, current_user as role, current_setting(\'transaction_read_only\') as readonly')).rows[0];
   assert.equal(identity.database, 'postgres'); assert.equal(identity.readonly, 'on');
   const owned = (await db.query('select id, email = id || \'@example.invalid\' as synthetic from icc."User" where id = ANY($1)', [actors])).rows;
-  assert.equal(owned.length, 4); assert.ok(owned.every(row => row.synthetic));
+  assert.equal(owned.length, 3); assert.ok(owned.every(row => row.synthetic));
   const roots = (await db.query('select id,"ownerUserId",slug from icc."TerraqoWorkspace" where id=ANY($1)', [workspaces])).rows;
   assert.equal(roots.length, 2);
-  assert.ok(roots.some(row => row.id === workspaces[0] && row.ownerUserId === actors[0] && row.slug === 's13-empresa-' + run));
-  assert.ok(roots.some(row => row.id === workspaces[1] && row.ownerUserId === actors[3] && row.slug === actors[3]));
+  assert.ok(roots.some(row => row.id === workspaces[0] && row.ownerUserId === actors[0] && row.slug === workspace));
+  assert.ok(roots.some(row => row.id === workspaces[1] && row.ownerUserId === actors[2] && row.slug === workspace+'-other'));
   const fks = (await db.query(`select c.conname as name, c.conrelid::regclass::text as child, c.confrelid::regclass::text as parent,
     c.confdeltype as action,
     array(select a.attname::text from unnest(c.conkey) with ordinality k(n,o) join pg_attribute a on a.attrelid=c.conrelid and a.attnum=k.n order by k.o) as childkeys,
@@ -63,7 +64,7 @@ try {
   await collect('icc."TerraqoWorkspace"', 't.id = ANY($1)', [workspaces]);
   // Include non-FK cleanup targets explicitly. Their values remain redacted.
   const sessionTokens = (await db.query('select identifier,md5(to_jsonb(t)::text) as fingerprint from icc."VerificationToken" t where identifier=ANY($1) order by identifier, fingerprint', [actors.map(id => 'web-cv-session:' + id)])).rows;
-  await collect('icc."TerraqoUsageBucket"', 't."ownerKey" = ANY($1)', [actors.map(id => 'user:' + id)]);
+  await collect('icc."TerraqoUsageBucket"', 't."ownerKey" = ANY($1)', [actors.map(id => 'user:' + id).concat(workspaces.map(id=>'workspace:'+id))]);
   for (let pass = 0; ; pass++) {
     assert.ok(pass < 30, 'Relationship traversal budget exceeded');
     let progressed = false;

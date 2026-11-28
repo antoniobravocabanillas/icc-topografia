@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { verifyRecoveryManifest } from './s20-recovery-manifest.mjs';
 
-export const reviewedS20Digest = '1c47ed1e6272acb04165d7419e00ca3c12fd8fc7140e951fbfa3cefd219c48a3';
+export const reviewedS20Digest = 'e64d9b14e8b4262e4f4e637cf66a5535ebed0db191a63a4e05dbc184266eb025';
 const literal = value => "'" + String(value).replaceAll("'", "''") + "'";
 const order = ['TerraqoCertificateDisclosureEvent','TerraqoCertificateDisclosure','TerraqoCollaborationCertificate',
   'TerraqoClosureReference','TerraqoClosureRevision','TerraqoCollaborationClosure','TerraqoCollaborationAcceptance',
@@ -19,10 +19,10 @@ export function buildS20OwnedRecoverySql(sealed) {
   assert.equal(sealed.digest, reviewedS20Digest, 'Unreviewed snapshot');
   const m = verifyRecoveryManifest(sealed);
   assert.equal(m.project, 'mghdpciewbsowjrjwmwk');
-  assert.equal(m.run, 'dd907429-4b16-4214-80e7-401691b93617');
+  assert.equal(m.run, 'cb787730-323a-42c4-b6db-16ce7d6c0d64');
   assert.deepEqual(m.external, []);
   const nonempty = m.inventory.filter(t => t.rows.length);
-  assert.equal(nonempty.reduce((n,t) => n+t.rows.length,0),75);
+  assert.equal(nonempty.reduce((n,t) => n+t.rows.length,0),44);
   for (const t of nonempty) {
     assert.deepEqual(t.primaryKey, ['id']);
     assert.ok(order.includes(t.table.replace(/^icc\."|"$/g,'')));
@@ -31,7 +31,7 @@ export function buildS20OwnedRecoverySql(sealed) {
   const sessionIdentifiers = rows('User').map(r=>literal('web-cv-session:'+r.refs.id)).join(',');
   const usageOwners = [...rows('User').map(r=>literal('user:'+r.refs.id)),
     ...rows('TerraqoWorkspace').map(r=>literal('workspace:'+r.refs.id))].join(',');
-  const predicate = name => `id IN (${rows(name).map(r => literal(r.refs.id)).join(',')})`;
+  const predicate = name => rows(name).length ? `id IN (${rows(name).map(r => literal(r.refs.id)).join(',')})` : 'FALSE';
   const observed = nonempty.map(t => `SELECT ${literal(t.table)} AS "table",jsonb_build_array(id) AS "primaryKey",md5(to_jsonb(t)::text) AS fingerprint FROM ${t.table} t WHERE ${predicate(t.table.replace(/^icc\."|"$/g,''))}`);
   observed.push(`SELECT 'session-token' AS "table",jsonb_build_array(identifier,md5(to_jsonb(t)::text)) AS "primaryKey",md5(to_jsonb(t)::text) AS fingerprint FROM icc."VerificationToken" t WHERE identifier IN (${sessionIdentifiers})`);
   observed.push(`SELECT 'usage-bucket' AS "table",jsonb_build_array(id) AS "primaryKey",md5(to_jsonb(t)::text) AS fingerprint FROM icc."TerraqoUsageBucket" t WHERE "ownerKey" IN (${usageOwners})`);
@@ -79,16 +79,16 @@ ${m.sessionTokens.map(t=>`IF NOT EXISTS(SELECT 1 FROM icc."VerificationToken" t 
 END $snapshot$;
 DO $semantics$ BEGIN
  IF EXISTS(SELECT 1 FROM icc."TerraqoConversationContext" WHERE ${predicate('TerraqoConversationContext')} AND NOT (
-  (kind='EVALUATION' AND "referenceId" IN (${rows('TerraqoEvaluationDossier').map(r=>literal(r.refs.id)).join(',')})) OR
-  (kind='PROPOSAL' AND "referenceId" IN (${rows('TerraqoCollaborationProposal').map(r=>literal(r.refs.id)).join(',')})) OR
-  (kind='CLOSURE' AND "referenceId" IN (${rows('TerraqoClosureRevision').map(r=>literal(r.refs.id)).join(',')}))
+  (kind='EVALUATION' AND "referenceId" IN (${rows('TerraqoEvaluationDossier').map(r=>literal(r.refs.id)).join(',') || 'NULL'})) OR
+  (kind='PROPOSAL' AND "referenceId" IN (${rows('TerraqoCollaborationProposal').map(r=>literal(r.refs.id)).join(',') || 'NULL'})) OR
+  (kind='CLOSURE' AND "referenceId" IN (${rows('TerraqoClosureRevision').map(r=>literal(r.refs.id)).join(',') || 'NULL'}))
  )) THEN RAISE EXCEPTION 'Unexpected conversation context'; END IF;
 END $semantics$;
 ${graphGuard}`;
   const mutations = [];
   for (const name of order) {
     if (!rows(name).length) continue;
-    if (name === 'TerraqoClosureReference') mutations.push(`UPDATE icc."TerraqoCollaborationClosure" SET "currentRevisionId"=NULL WHERE ${predicate('TerraqoCollaborationClosure')};`);
+    if (name === 'TerraqoClosureRevision') mutations.push(`UPDATE icc."TerraqoCollaborationClosure" SET "currentRevisionId"=NULL WHERE ${predicate('TerraqoCollaborationClosure')};`);
     if (name === 'TerraqoNeedRequirement') mutations.push(`UPDATE icc."TerraqoWorkNeed" SET "currentRevisionId"=NULL WHERE ${predicate('TerraqoWorkNeed')};`);
     if (name === 'TerraqoWorklogMedia') mutations.push(`UPDATE icc."TerraqoWorklogEntry" SET "currentRevisionId"=NULL WHERE ${predicate('TerraqoWorklogEntry')};`);
     mutations.push(`DELETE FROM icc."${name}" WHERE ${predicate(name)};`);
