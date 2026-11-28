@@ -20,7 +20,7 @@ test("partition hook cancels only after exact single final receipt; no publicati
     [0, receipt, "cancel"], [7, receipt, "fail"], [null, receipt, "fail"], [0, null, "fail"],
     [0, { ...receipt, cleanup: "failed" }, "fail"], [0, { ...receipt, servedCommit: "e".repeat(40) }, "fail"],
     [0, { ...receipt, fullFlowEquivalent: true }, "fail"], [0, { ...receipt, buildDeployId: "f".repeat(24) }, "fail"],
-    [0, { ...receipt, partition: "cancellation" }, "fail"], [0, { ...receipt, elapsedMs: 720_000 }, "fail"],
+    [0, { ...receipt, partition: "cancellation" }, "fail"], [0, { ...receipt, elapsedMs: 960_000 }, "fail"],
     [0, [receipt, receipt], "fail"],
   ]) {
     const calls = [];
@@ -30,7 +30,7 @@ test("partition hook cancels only after exact single final receipt; no publicati
         if (name === "node:child_process") return { spawnSync: () => ({ status: 0 }) };
         if (name === "./production-environment.cjs") return { assertProductionEnvironment: () => {} };
         if (name === "./safe-progress.cjs") return { runWithSafeProgress: async (_c, _a, options) => {
-          assert.equal(options.timeout, 720_000); assert.equal(options.shell, false);
+          assert.equal(options.timeout, 960_000); assert.equal(options.shell, false);
           return { status, stdout: (Array.isArray(value) ? value : [value]).map(v => JSON.stringify(v || {})).join("\n"), stderr: "" };
         } };
         return require(name);

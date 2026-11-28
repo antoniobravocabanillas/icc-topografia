@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { partitionFailureMetadata } from "./lib/s17-partition-failure";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -39,12 +40,17 @@ export async function verifyS17Partition() {
     const f = await seedS17Partition(db, input.run, input.partition);
     // Cleanup is armed ONLY after the entire SERIALIZABLE seed commits.
     const failures: unknown[] = [];
+    let budgetExceeded = false;
+    const failure = (phase: string, error: unknown) => {
+      for (const item of error instanceof AggregateError ? error.errors.slice(0, 3) : [error])
+        console.log(JSON.stringify({ gate: "s17-partition", phase, partition: input.partition, ...partitionFailureMetadata(item, phase === "journey-failed" && budgetExceeded) }));
+    };
     const artifactDir = resolve("output/playwright/s17-partition", input.run);
     try {
       await mkdir(artifactDir, { recursive: true });
       const browser = await chromium.launch();
-      let expired = false;
-      const timer = setTimeout(() => { expired = true; void browser.close().catch(() => {}); }, S17_JOURNEY_MS);
+      
+      const timer = setTimeout(() => { budgetExceeded = true; void browser.close().catch(() => {}); }, S17_JOURNEY_MS);
       try {
         step("real-authentication");
         const s: PartitionSessions = {
@@ -73,16 +79,16 @@ export async function verifyS17Partition() {
         } else await verifyPartitionCancellation(db, f, s, pages, input.origin, artifactDir);
         assert.deepEqual(errors, []);
         assert.equal(await db.terraqoWorkspaceMember.count({ where: { userId: f.author } }), 0);
-        assert.equal(expired, false, "Partition journey exceeded its budget");
+        assert.equal(budgetExceeded, false, "Partition journey exceeded its budget");
       } finally {
         clearTimeout(timer);
         // Await browser/request shutdown before deleting data; no detached Promise.race writer.
         await browser.close();
       }
-    } catch (error) { failures.push(error); step("journey-failed"); }
+    } catch (error) { failures.push(error); failure("journey-failed", error); }
     step("cleanup-independent-readback");
     try { await cleanS17Partition(db, f); step("cleanup-verified"); }
-    catch (error) { failures.push(error); step("cleanup-failed"); }
+    catch (error) { failures.push(error); failure("cleanup-failed", error); }
     try { await candidate(); } catch (error) { failures.push(error); }
     if (failures.length) throw new AggregateError(failures, "S17 partition failed; no receipt");
     const receipt = { gate: "s17-partition", passed: true, partition: input.partition, run: input.run,

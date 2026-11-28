@@ -36,7 +36,7 @@ async function run(stage, { utils }) {
   const s17Partition = s22 && [process.env.S17_ACCEPTANCE_PARTITION, process.env.S17_STAGING_DIAGNOSTIC_TARGET]
     .some(value => value !== undefined && value !== "off");
   const result = await runWithSafeProgress(process.execPath, ["--import", "tsx", resolve(runner), stage], {
-    cwd: process.cwd(), env: process.env, encoding: "utf8", timeout: s17Partition ? 720_000 : extendedDiagnostic ? 2_100_000 : 1_100_000, shell: false,
+    cwd: process.cwd(), env: process.env, encoding: "utf8", timeout: s17Partition ? 960_000 : extendedDiagnostic ? 2_100_000 : 1_100_000, shell: false,
   });
   // Raw output is retained only in bounded buffers for the structural summary.
   // The helper emits allowlisted progress while the runner is still active.
@@ -71,7 +71,7 @@ async function run(stage, { utils }) {
     `${receipt.servedCommit}/${receipt.servedDeployId}` === process.env.S17_STAGING_DIAGNOSTIC_TARGET &&
     receipt.workspace === process.env.S17_EXCLUSIVE_FIXTURE_WORKSPACE && receipt.fullFlowEquivalent === false &&
     receipt.fixture === "fresh-seeded-accepted-provenance" && receipt.cleanup === "independent-readback" &&
-    Number.isSafeInteger(receipt.elapsedMs) && receipt.elapsedMs >= 0 && receipt.elapsedMs < 720_000);
+    Number.isSafeInteger(receipt.elapsedMs) && receipt.elapsedMs >= 0 && receipt.elapsedMs < 960_000);
   if (result.status !== 0 || !partitionReceiptValid) {
     const fail = stage === "verify" ? utils.build.failPlugin : utils.build.failBuild;
     fail(`Staging ${stage} failed; production release remains blocked. ${JSON.stringify({ locations, codes, attentionSteps: attentionSteps.slice(-12) })}`);

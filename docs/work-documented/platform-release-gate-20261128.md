@@ -37,3 +37,23 @@ Exact synthetic run dd907429-4b16-4214-80e7-401691b93617 was inventoried twice w
 ## Provider build-duration correction
 
 The isolated staging site reported build_timelimit=null. Following https://answers.netlify.com/t/support-guide-how-to-use-the-api-to-increase-your-sites-build-time-limit/52805 , its setting was changed to1800 seconds and independently read back, with served742a775 unchanged. Production settings were not read for mutation or changed. The split acceptance runner remains necessary to reserve cleanup time; the third interrupted full suite is not retrospectively passed.
+
+## Bounded acceptance partitions — local receipt
+
+Source1c033a0 adds separate disclosure/cancellation follow-ups. They seed fresh accepted-proposal provenance under the committed SQL guards, then exercise real authenticated browser/HTTP behavior. They explicitly report fullFlowEquivalent=false and do not replace the earlier proposal/closure journey. The original complete suite remains available unchanged except a narrowed type interface.
+
+Local PostgreSQL18.4 + actual Next/Auth.js/Chromium passed both partitions: disclosure50966ms; cancellation16864ms. Independent readback found160 fixture tables empty and nine S17 guards enabled; owned cluster stopped and removed. Adversarial checks reject seed collisions, external cascade dependents, foreign activity, user/workspace usage and logical references. The13 plugin tests, exact-target contract, full TypeScript and scoped zero-warning lint passed. Global lint is not green: generated nested fixture .next output and three preexisting warnings remain. Local source receipt: output/s17-partition-local-validation.json (ignored, not a hosted attestation).
+
+Parent inspected the320px disclosure capture: authorization and revoke controls wrap without horizontal clipping. Cancellation capture is a viewport diagnostic, not full-page visual acceptance. No UI redesign is claimed.
+
+Release1fa2baaf099ed2a7fef0578eaeebe64a00f732cf is submitted only to staging preflight6b0a79226b222a3c91ed7537, with fresh disclosure pilot s17-partition-cb787730-323a-42c4-b6db-16ce7d6c0d64. Hosted acceptance has not yet passed. Original pilot configuration is recorded in ignored release output/s17-disclosure-operator.json and must be restored after the partition.
+
+## First bounded hosted follow-up and exact recovery
+
+Staging preflight1fa2baaf099ed2a7fef0578eaeebe64a00f732cf/deploy6b0a79226b222a3c91ed7537 passed. Disclosure diagnostic6b0a7aa0bc47d9924a52ae57 reached invitation-expiry after successful dual consent, public projection, visitor/responsive, isolation, revocation, idempotent/concurrent approval, live membership, verified invitation and approval/revocation assertions. It failed before final expiry acceptance; cleanup also failed. Do not mark this attempt passed.
+
+Read-only provider evidence is strongly consistent with the cleanup Prisma45-second transaction limit:184 relevant FK edges;137 individual FK queries registered over34.108s, with42.10ms aggregate server execution. The last recorded FK SELECT was44.2s after initial SET; no cleanup DELETE was recorded. The original exception was not projected, so the precise error remains unconfirmed. New diagnostics emit fixed codes/source locations/numeric statuses only. The budget is now12minutes for the browser and16minutes for the hook, leaving cleanup margin below the verified30-minute provider cap. Tests for the new bounds and13 plugin cases pass; full TypeScript and focused diagnostics lint passed.
+
+Exact run cb787730-323a-42c4-b6db-16ce7d6c0d64 was inventoried twice unchanged:44 graph rows+1session,113 inspected tables,zero external FK edges,digest e64d9b14e8b4262e4f4e637cf66a5535ebed0db191a63a4e05dbc184266eb025. Independent critical review accepted the pinned empty-context predicate and explicit circular-reference clearing. Local PostgreSQL45-row rollback and external/logical/usage/drift refusal passed.
+
+Recovery candidate0e1549d5240a361452c26d676b9e0c74acbe5f9d: rollback6b0a7dd672f94c4cb7094f58 passed/intact; cleanup6b0a7e123584dd234ef1db3b passed/known-rows-absent. Independent Supabase MCP readback counted0 across the exact graph/session/usage keys. No blob objects were created. Diagnostic/recovery flags are off and original pilot configuration restored for future builds. Published1fa2baa remains; no production changes. The first attempt's operator receipt is preserved as output/s17-disclosure-operator-attempt1.json in the staging checkout.

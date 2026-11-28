@@ -67,17 +67,34 @@ export async function guardPartitionGraph(tx: Tx, f: S17PartitionFixture) {
     JOIN pg_attribute ta ON ta.attrelid=t.oid AND ta.attnum=k.tk
     WHERE c.contype='f' AND (sn.nspname='icc' OR tn.nspname='icc')
     GROUP BY c.oid,sn.nspname,s.relname,tn.nspname,t.relname`;
-  for (const edge of edges) {
+  const checks = edges.flatMap(edge => {
     const sourceIds = edge.sourceSchema === "icc" ? graph[edge.source] : undefined;
     const targetIds = edge.targetSchema === "icc" ? graph[edge.target] : undefined;
-    if (!sourceIds?.length && !targetIds?.length) continue;
+    return sourceIds?.length || targetIds?.length ? [{ edge, sourceIds, targetIds }] : [];
+  });
+  // Keep both directions and every composite-key column in the same locked snapshot.
+  // One round trip avoids spending the transaction budget on one request per FK.
+  const parameters: string[][] = [];
+  const selects = checks.map(({ edge, sourceIds, targetIds }, edgeOrdinal) => {
+    const sourceParameter = `$${parameters.push(sourceIds ?? [])}::text[]`;
+    const targetParameter = `$${parameters.push(targetIds ?? [])}::text[]`;
     const join = edge.columns.map(c => `s.${ident(c.source)}=t.${ident(c.target)}`).join(" AND ");
-    const rows = await tx.$queryRawUnsafe<Array<{ sourceId: string; targetId: string }>>(
-      `SELECT to_jsonb(s)->>'id' AS "sourceId",to_jsonb(t)->>'id' AS "targetId" FROM ${ident(edge.sourceSchema)}.${ident(edge.source)} s
+    // Identifiers come only from the catalog and remain quoted; IDs stay bound.
+    // An absent side binds [], so its IS NULL branch stays false without assuming an id column.
+    return `SELECT ${edgeOrdinal}::int AS "edgeOrdinal",to_jsonb(s)->>'id' AS "sourceId",to_jsonb(t)->>'id' AS "targetId" FROM ${ident(edge.sourceSchema)}.${ident(edge.source)} s
        JOIN ${ident(edge.targetSchema)}.${ident(edge.target)} t ON ${join}
-       WHERE ${sourceIds?.length ? "s.id=ANY($1::text[])" : "$1::text[] IS NULL"} OR ${targetIds?.length ? "t.id=ANY($2::text[])" : "$2::text[] IS NULL"}`,
-      sourceIds ?? [], targetIds ?? []);
-    for (const row of rows) assert.ok(sourceIds?.includes(row.sourceId) && targetIds?.includes(row.targetId), "External FK/dependent row; cleanup refused");
+       WHERE ${sourceIds?.length ? `s.id=ANY(${sourceParameter})` : `${sourceParameter} IS NULL`} OR ${targetIds?.length ? `t.id=ANY(${targetParameter})` : `${targetParameter} IS NULL`}`;
+  });
+  if (selects.length) {
+    const rows = await tx.$queryRawUnsafe<Array<{ edgeOrdinal: number; sourceId: string | null; targetId: string | null }>>(
+      selects.join("\nUNION ALL\n"), ...parameters);
+    for (const row of rows) {
+      assert.ok(Number.isInteger(row.edgeOrdinal) && row.edgeOrdinal >= 0 && row.edgeOrdinal < checks.length,
+        "Unexpected FK edge; cleanup refused");
+      const { sourceIds, targetIds } = checks[row.edgeOrdinal];
+      assert.ok(typeof row.sourceId === "string" && typeof row.targetId === "string" &&
+        sourceIds?.includes(row.sourceId) && targetIds?.includes(row.targetId), "External FK/dependent row; cleanup refused");
+    }
   }
   await assertPartitionLogicalReferences(tx, f, graph);
   const tokens = await tx.verificationToken.findMany({ where: { identifier: { in: graph.User.map(id => `web-cv-session:${id}`) } } });
