@@ -135,9 +135,30 @@ async function journey(s: Sessions, db: PrismaClient, f: S16Fixture, ids: OwnedI
   await proposal.getByLabel("Fin, si corresponde", { exact: true }).fill("2026-11-21");
   await proposal.getByLabel("Condiciones pertinentes, sin datos de pago implícitos", { exact: true }).fill("Sin pagos ni contrato implícito.");
   phase("s21-create-proposal");
+  phase("s20-proposal-committed-response-lost");
+  let committedKey: string | undefined;
+  let committedId: string | undefined;
+  await company.route(origin + root, async route => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const response = await route.fetch({ maxRedirects: 0 });
+    assert.equal(response.status(), 201);
+    const value = (await response.json()).data as Row;
+    committedId = value.id;
+    committedKey = route.request().headers()["idempotency-key"];
+    ids.collaborations.push(value.id); // Register ownership before deliberately losing the response.
+    await route.abort("failed");
+  }, { times: 1 });
+  await proposal.getByRole("button", { name: "Enviar propuesta", exact: true }).click();
+  await expect(proposal.getByRole("alert")).toContainText("No se pudo confirmar el envío");
+  assert.ok(committedId && committedKey);
+  assert.equal(await db.terraqoCollaboration.count({ where: { id: committedId, conversationId: conversation } }), 1);
+  await expect(proposal.getByRole("textbox", { name: "Alcance de esta versión", exact: true })).toHaveValue(scope);
+  await expect(proposal.getByRole("textbox", { name: "Rol propuesto", exact: true })).toHaveValue(roleTitle);
   const created = await clickPost<Row>(company, origin, root, proposal.getByRole("button", { name: "Enviar propuesta", exact: true }), 201);
   const id = created.data.id;
-  ids.collaborations.push(id);
+  assert.equal(id, committedId);
+  assert.equal(created.key, committedKey, "Lost-response retry must reuse the committed operation key");
+  assert.equal(await db.terraqoCollaboration.count({ where: { conversationId: conversation } }), 1);
   assert.equal(created.payload.conversationId, conversation);
   assert.equal(created.data.status, "PROPOSAL_PENDING");
   assert.equal(created.data.acceptedRevisionNo, null);

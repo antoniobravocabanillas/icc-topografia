@@ -116,7 +116,7 @@ export function ConversationRequestsPanel({
         await load();
       }
     } catch {
-      setError("La decisión no se envió por un problema de conexión. Puedes reintentarlo sin perder el motivo.");
+      setError("No se pudo confirmar la decisión. Conservamos el motivo; reintenta la misma respuesta para comprobar el resultado.");
     } finally {
       decisionRef.current = false;
       setWorkingId("");

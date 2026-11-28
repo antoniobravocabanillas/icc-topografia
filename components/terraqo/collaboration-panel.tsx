@@ -175,7 +175,7 @@ export function CollaborationPanel({
         await load();
       }
     } catch {
-      setMessage({ kind: "error", text: "La propuesta no se envió por un problema de conexión. Puedes reintentarla sin duplicarla." });
+      setMessage({ kind: "error", text: "No se pudo confirmar el envío de la propuesta. Conservamos tus datos; reintenta sin cambiarlos para comprobar el resultado sin duplicarla." });
     } finally {
       setSubmitting(false);
     }
@@ -225,7 +225,7 @@ export function CollaborationPanel({
         await load();
       }
     } catch {
-      setMessage({ kind: "error", text: "La decisión no se envió por un problema de conexión. Puedes reintentarla sin duplicarla." });
+      setMessage({ kind: "error", text: "No se pudo confirmar la decisión. Conservamos tu respuesta; reintenta sin cambiarla para comprobar el resultado sin duplicarla." });
     } finally {
       setSubmitting(false);
     }
@@ -293,7 +293,7 @@ export function CollaborationPanel({
       ) : null}
 
       {mode === "workspace" && conversations.length ? (
-        <form id="collaboration-proposal-form" onSubmit={submitProposal} className="grid gap-4 border-b p-5 lg:grid-cols-2">
+        <form id="collaboration-proposal-form" onSubmit={submitProposal} className="grid grid-cols-1 gap-4 border-b p-5 [&>label]:min-w-0 [&>label]:grid-cols-1 [&_input]:min-w-0 [&_select]:min-w-0 [&_textarea]:min-w-0 lg:grid-cols-2">
           <label className="grid gap-2 text-sm font-semibold lg:col-span-2">
             Profesional y conversación
             <select aria-label="Profesional y conversación" value={conversationId} onChange={(event) => setConversationId(event.target.value)} className="min-h-11 rounded-xl border bg-white px-3 text-sm">

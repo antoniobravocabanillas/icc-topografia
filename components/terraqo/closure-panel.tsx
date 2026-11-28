@@ -262,7 +262,7 @@ export function ClosurePanel({ mode, collaborationId, presentation = "embedded",
         }
       }
     } catch {
-      setMessage({ kind: "error", text: "El borrador no se guardó por un problema de conexión. Puedes reintentarlo sin duplicarlo." });
+      setMessage({ kind: "error", text: "No se pudo confirmar el guardado del borrador. Conservamos tus datos; reintenta sin cambiarlos para comprobar el resultado sin duplicarlo." });
     } finally {
       setWorking(false);
     }
@@ -299,7 +299,7 @@ export function ClosurePanel({ mode, collaborationId, presentation = "embedded",
         if (await load()) setRefreshRequired(false);
       }
     } catch {
-      setMessage({ kind: "error", text: "El cierre no se envió por un problema de conexión. Puedes reintentarlo sin duplicarlo." });
+      setMessage({ kind: "error", text: "No se pudo confirmar el envío del cierre. Reintenta la misma versión para comprobar el resultado sin duplicarlo." });
     } finally {
       setWorking(false);
     }
@@ -347,7 +347,7 @@ export function ClosurePanel({ mode, collaborationId, presentation = "embedded",
         if (await load()) setRefreshRequired(false);
       }
     } catch {
-      setMessage({ kind: "error", text: "La revisión no se envió por un problema de conexión. Puedes reintentarla sin duplicarla." });
+      setMessage({ kind: "error", text: "No se pudo confirmar la revisión. Conservamos tu respuesta; reintenta sin cambiarla para comprobar el resultado sin duplicarla." });
     } finally {
       setWorking(false);
     }
