@@ -52,6 +52,30 @@ async function main() {
       await writeFile("public/__terraqo_s22_candidate.json", JSON.stringify(marker));
       const env: NodeJS.ProcessEnv = { NODE_ENV: "production", ...Object.fromEntries(Object.entries(process.env).filter(([key]) => /^(PATH|HOME|TMPDIR|TEMP|TMP|SYSTEMROOT|WINDIR|USERPROFILE|LOCALAPPDATA)$/i.test(key))) };
       execFileSync(process.execPath, ["node_modules/playwright/cli.js", "install", "chromium"], { env, timeout: 180000, windowsHide: true, stdio: "pipe" });
+      const archiveDiagnostic = process.env.S19_STAGING_DIAGNOSTIC_TARGET;
+      if (archiveDiagnostic && archiveDiagnostic !== "off") {
+        assert.match(archiveDiagnostic, /^[a-f0-9]{40}\/[a-f0-9]{24}$/);
+        assert.equal(process.env.S10_STAGING_ARCHIVE_GATE, "archive");
+        assert.equal(process.env.S18_STAGING_GATE, "off");
+        assert.ok(!process.env.S24_STAGING_DIAGNOSTIC_TARGET || process.env.S24_STAGING_DIAGNOSTIC_TARGET === "off");
+        const [servedCommit, servedDeploy] = archiveDiagnostic.split("/");
+        // Pin both ends of this diagnostic to the existing deployment. This build
+        // cancels after verification; it must never publish its generated marker.
+        const previousCandidate = process.env.S22_STAGING_CANDIDATE_SHA;
+        const previousDeploy = process.env.DEPLOY_ID;
+        try {
+          process.env.S22_STAGING_CANDIDATE_SHA = servedCommit;
+          process.env.DEPLOY_ID = servedDeploy;
+          step = "s19-served-archive-diagnostic";
+          const { verifyS10Archive } = await import("./verify-s10-archive");
+          await verifyS10Archive(origin);
+        } finally {
+          process.env.S22_STAGING_CANDIDATE_SHA = previousCandidate;
+          process.env.DEPLOY_ID = previousDeploy;
+        }
+        console.log("PASS S19 diagnostic against served commit " + servedCommit);
+        return;
+      }
       const target = process.env.S24_STAGING_DIAGNOSTIC_TARGET;
       if (target && target !== "off") {
         assert.match(target, /^[a-f0-9]{40}\/[a-f0-9]{24}$/);

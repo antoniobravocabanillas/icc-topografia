@@ -153,6 +153,10 @@ Object.assign(pluginProcess.env, { PLATFORM_STAGING_CLOUD_PHASE: "workspace-admi
 let cancelled = 0;
 pluginModule.exports.onPreBuild({ utils: { build: { cancelBuild: () => { cancelled++; } } } });
 assert.equal(cancelled, 1);
+Object.assign(pluginProcess.env, { S24_STAGING_DIAGNOSTIC_TARGET: "off", S19_STAGING_DIAGNOSTIC_TARGET: head + "/" + deployId });
+pluginModule.exports.onPreBuild({ utils: { build: { cancelBuild: () => { cancelled++; } } } });
+assert.equal(cancelled, 2, "Successful S19 diagnostic must cancel before rebuilding or publishing");
+Object.assign(pluginProcess.env, { S19_STAGING_DIAGNOSTIC_TARGET: "off" });
 Object.assign(pluginProcess.env, { PLATFORM_STAGING_CLOUD_PHASE: "b4", S24_STAGING_DIAGNOSTIC_TARGET: "off" });
 pluginModule.exports.onPreBuild(context);
 assert.equal(runners.at(-1), "scripts/run-platform-staging-cloud.ts");

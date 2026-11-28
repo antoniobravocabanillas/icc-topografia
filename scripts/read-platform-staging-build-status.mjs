@@ -15,6 +15,9 @@ const deploy = await api.getSiteDeploy({ site_id: siteId, deploy_id: deployId })
 assert.equal(deploy.site_id, siteId); assert.equal(deploy.branch, 'codex/s22-evaluator-local');
 console.log(JSON.stringify({ deployId, state: deploy.state, commit: deploy.commit_ref,
   buildId: deploy.build_id, published: deploy.published_at, failed: Boolean(deploy.error_message) }));
+const runs = await api.getLatestPluginRuns({ site_id: siteId, packages: ['/plugins/terraqo-staging-gate'] });
+console.log(JSON.stringify({ gatePlugin: runs.map(run => ({ deployId: run.deploy_id,
+  current: run.deploy_id === deployId, state: run.state })) }));
 const WS = r('ws');
 const events = new Set();
 await new Promise(resolve => {
