@@ -28,8 +28,13 @@ async function run(stage, { utils }) {
     if (generation.status !== 0) { utils.build.failBuild("Pinned Prisma client generation failed before staging preflight."); return; }
     console.log("PASS generated Prisma client from current staging source before preflight.");
   }
+  // The pinned diagnostic covers multiple real browser sessions, expiry and final
+  // cleanup. Hosted evidence reached the replay checks near the old 18m limit.
+  // Only this non-publishing prebuild gets a fixed 35m budget; failures still fail.
+  const extendedDiagnostic = s22 && stage === "prepare" &&
+    /^[a-f0-9]{40}\/[a-f0-9]{24}$/.test(process.env.S20_STAGING_DIAGNOSTIC_TARGET || "");
   const result = await runWithSafeProgress(process.execPath, ["--import", "tsx", resolve(runner), stage], {
-    cwd: process.cwd(), env: process.env, encoding: "utf8", timeout: 1_100_000, shell: false,
+    cwd: process.cwd(), env: process.env, encoding: "utf8", timeout: extendedDiagnostic ? 2_100_000 : 1_100_000, shell: false,
   });
   // Raw output is retained only in bounded buffers for the structural summary.
   // The helper emits allowlisted progress while the runner is still active.

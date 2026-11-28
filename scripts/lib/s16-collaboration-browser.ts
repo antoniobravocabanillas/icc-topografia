@@ -76,6 +76,12 @@ function noSecrets(value: unknown, forbidden: string[]) {
     assert.ok(!text.includes('"' + internal + '"'), "Internal closure fields leaked");
 }
 async function captures(pages: [Page, Page], dir: string, state: string) {
+  if (state === "private-certificate") for (const page of pages) {
+    const disclosure = page.getByRole("region", { name: "Compartir constancia", exact: true });
+    // A loading screenshot is diagnostic evidence, not acceptance of the settled UI.
+    await expect(disclosure.getByRole("button", { name: "Preparar selección para autorizar", exact: true })).toBeEnabled();
+    await expect(disclosure.getByRole("alert")).toHaveCount(0);
+  }
   for (const width of [1440, 375, 320]) for (const [index, page] of pages.entries()) {
     await page.setViewportSize({ width, height: 1000 });
     await expect(page.locator("body")).toBeVisible();

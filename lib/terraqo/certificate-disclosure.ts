@@ -8,6 +8,7 @@ import { assertClosureReferenceWorkspaceActor } from "./closure-reference-access
 import { certificateDisclosureFields, prepareCertificateDisclosureSnapshot } from "./certificate-disclosure-snapshot";
 import { isValidWorklogOperationKey } from "./worklog-create-operation";
 import { workspaceAdminMemberRoles } from "./workspace-roles";
+import { retryCertificateDisclosureTransaction } from "./certificate-disclosure-retry";
 
 const fields = z.array(z.enum(certificateDisclosureFields)).min(1).max(9).refine(v => new Set(v).size === v.length);
 export const disclosureCreateSchema = z.discriminatedUnion("destination", [
@@ -27,14 +28,12 @@ export const certificateDisclosureEnabled = () => process.env.TERRAQO_CERTIFICAT
   process.env.TERRAQO_COLLABORATION_V1 === "true" && process.env.TERRAQO_CLOSURE_V1 === "true";
 
 async function transaction<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-  if (!certificateDisclosureEnabled()) throw unavailable();
-  for (let attempt = 0; ; attempt++) {
-    try { return await prisma.$transaction(work, { isolationLevel: "Serializable", maxWait: 10000, timeout: 20000 }); }
-    catch (error) {
-      if (attempt < 2 && error instanceof Prisma.PrismaClientKnownRequestError && ["P2034", "P2002"].includes(error.code)) continue;
-      throw error;
-    }
-  }
+  return retryCertificateDisclosureTransaction(() => {
+    if (!certificateDisclosureEnabled()) throw unavailable();
+    // Re-run locks, authorization, live state and idempotency checks on a fresh
+    // SERIALIZABLE transaction after PostgreSQL has rolled back the failed one.
+    return prisma.$transaction(work, { isolationLevel: "Serializable", maxWait: 10000, timeout: 20000 });
+  }, () => new TerraqoMessagingError("La autorización cambió en otra sesión. Reintenta la operación.", 409));
 }
 async function clock(tx: Prisma.TransactionClient) {
   const [row] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`;

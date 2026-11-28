@@ -90,14 +90,17 @@ export async function verifyDisclosureJourney(input: { origin: string; collabora
   assert.equal((await decide(first, "company", "REVOKE", revokeKey)).status, "REVOKED");
   await read(first); await decide(first, "professional", "APPROVE", randomUUID(), 409);
   console.log("S17_DISCLOSURE_STEP idempotency-membership");
+  console.log("S17_DISCLOSURE_STEP creation-replay");
   const proposal = { destination: "PUBLIC", fields: ["result"] }, createKey = randomUUID();
   const replay = await create(proposal, createKey); assert.equal((await create(proposal, createKey)).id, replay.id);
   await send(s.professional, base, { ...proposal, fields: ["scope"] }, createKey, 409);
   await decide(replay, "company", "APPROVE");
   const approveKey = randomUUID();
+  console.log("S17_DISCLOSURE_STEP concurrent-approval-replay");
   const twins = await Promise.all([decide(replay, "professional", "APPROVE", approveKey), decide(replay, "professional", "APPROVE", approveKey)]);
   assert.ok(twins.every(v => v.status === "ACTIVE"));
   assert.equal(await db.terraqoCertificateDisclosureEvent.count({ where: { actorId: f.author, operationKey: approveKey } }), 1);
+  console.log("S17_DISCLOSURE_STEP live-approval-membership");
   const member = await db.terraqoWorkspaceMember.findFirstOrThrow({ where: { workspaceId: f.workspace, userId: f.owner } });
   await db.terraqoWorkspaceMember.update({ where: { id: member.id }, data: { active: false } });
   await read(replay);
@@ -121,6 +124,7 @@ export async function verifyDisclosureJourney(input: { origin: string; collabora
   await db.user.update({ where: { id: recipient.id }, data: { emailVerified: null } }); await read(invite, s.other);
   await db.user.update({ where: { id: recipient.id }, data: { emailVerified: recipient.emailVerified } });
   const race = await create({ destination: "PUBLIC", fields: ["scope"] }); await decide(race, "company", "APPROVE");
+  console.log("S17_DISCLOSURE_STEP approval-revocation-race");
   const outcomes = await Promise.all([
     s.professional.request.post(origin + `${base}/${race.id}/decision`, { headers: { Origin: origin, "Idempotency-Key": randomUUID() }, data: { action: "APPROVE", expectedDigest: race.digest } }),
     s.company.request.post(origin + `${base}/${race.id}/decision?view=workspace`, { headers: { Origin: origin, "Idempotency-Key": randomUUID() }, data: { action: "REVOKE", expectedDigest: race.digest } }),
@@ -129,6 +133,7 @@ export async function verifyDisclosureJourney(input: { origin: string; collabora
   // Hosted cold starts and two independent consent transactions must finish before
   // expiry; still wait for the real deadline and assert denial afterwards.
   const expiresAt = new Date(Date.now() + (new URL(origin).hostname === "terraqo-platform-staging.netlify.app" ? 90_000 : 12_000));
+  console.log("S17_DISCLOSURE_STEP invitation-expiry");
   const short = await create({ destination: "INVITED", fields: ["scope"], recipientEmail: recipient.email, expiresAt: expiresAt.toISOString() });
   await decide(short, "company", "APPROVE"); await decide(short, "professional", "APPROVE"); await read(short, s.other, 200);
   await new Promise(r => setTimeout(r, Math.max(0, expiresAt.getTime() - Date.now() + 100)));

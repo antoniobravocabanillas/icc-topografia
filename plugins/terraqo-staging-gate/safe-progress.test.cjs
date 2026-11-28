@@ -117,7 +117,7 @@ test("spawn failure resolves as failure without leaking the error", async () => 
 });
 
 test("progress budget is bounded and permits every approved S17 milestone", async () => {
-  const milestones = ["revoke-ui", "idempotency-membership", "invitation-ui", "authorized-public-read", "visitor-navigation", "responsive-capture", "isolation-and-database-guards"];
+  const milestones = ["revoke-ui", "idempotency-membership", "invitation-ui", "authorized-public-read", "visitor-navigation", "responsive-capture", "isolation-and-database-guards", "creation-replay", "concurrent-approval-replay", "live-approval-membership", "approval-revocation-race", "invitation-expiry"];
   const { lines, promise } = run(`
     for (const step of ${JSON.stringify(milestones)}) console.log('S17_DISCLOSURE_STEP ' + step);
     for (let i = 0; i < 10000; i++) console.log('{"gate":"s06","phase":"ready"}');
@@ -184,5 +184,34 @@ test("successful workspace prepare preserves each recovery cancellation", async 
     } } });
     assert.equal(calls.length, 1);
     assert.ok(calls[0].startsWith(prefix));
+  }
+});
+
+test("only pinned non-publishing S20 prebuild has the bounded extended budget", async () => {
+  const source = readFileSync(join(__dirname, "index.cjs"), "utf8");
+  for (const target of [undefined, "off", "invalid", "a".repeat(40) + "/" + "b".repeat(24)]) {
+    const timeouts = [];
+    const context = {
+      module: { exports: {} }, console: { log: () => {} },
+      process: { execPath: process.execPath, cwd: () => __dirname, env: {
+        SITE_ID: "6b8c43fb-6083-450a-9b85-46a820fb6358", PLATFORM_STAGING_CLOUD_PHASE: "workspace-administration",
+        S20_STAGING_DIAGNOSTIC_TARGET: target,
+      } },
+      require: name => {
+        if (name === "node:child_process") return { spawnSync: () => ({ status: 0 }) };
+        if (name === "./production-environment.cjs") return { assertProductionEnvironment: () => {} };
+        if (name === "./safe-progress.cjs") return { runWithSafeProgress: async (_c, _a, options) => {
+          timeouts.push(options.timeout); return { status: 7, stdout: "", stderr: "" };
+        } };
+        return require(name);
+      },
+    };
+    vm.runInNewContext(source, context);
+    const failures = [];
+    const args = { utils: { build: { failBuild: () => failures.push("build"), failPlugin: () => failures.push("plugin") } } };
+    await context.module.exports.onPreBuild(args);
+    await context.module.exports.onSuccess(args);
+    assert.deepEqual(timeouts, [target?.startsWith("aaaa") ? 2_100_000 : 1_100_000, 1_100_000]);
+    assert.deepEqual(failures, ["build", "plugin"]);
   }
 });

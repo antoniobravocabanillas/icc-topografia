@@ -2,6 +2,30 @@
 
 ## Latest disposition: hosted acceptance NOT established
 
+### Local retry correction verified — 2026-11-28
+
+New retry helper covers only Prisma P2034/P2002 and P2010 with exact SQLSTATE40001/40P01, three complete SERIALIZABLE attempts maximum. Live flags, actor authorization, source state and exact idempotency replay are reevaluated on each attempt. Exhaustion becomes domain409; unknown SQL errors propagate without retry. Real disposable PostgreSQL18.4/Prisma6.19.3 reproduced P2010/40001 under concurrent parent updates; this confirms a service defect, not by itself the exact historical hosted500 mechanism. 40P01 was exercised by an actual SQL exception injection. Sixteen integration checks plus four bootstrap checks passed, including identical-key races, conflicting payload, full rollback, exhaustion, membership/flag changes,159-table cleanup and owned cluster removal. Full TypeScript and focused lint passed. Command: node scripts/test-s17-disclosure-retry-local.mjs --confirm=local-s17-disclosure-retry-only.
+
+The next hosted diagnostic has fixed milestones for replay/membership/race/expiry. Only a pinned S20 non-publishing prebuild receives a fixed35-minute outer bound: observed progress reached replay near the old18-minute budget, with invitation expiry, cancellation/isolation and cleanup still remaining. Normal preflight/onSuccess retain1,100seconds. Eleven plugin tests verify fail-closed status and timeout scope. Private-certificate capture now waits for the actual loaded disclosure controls and absence of errors, rather than accepting the loading screen. Hosted rerun remains required before closure.
+
+### Hosted defect isolated after successful recovery — 2026-11-28
+
+Preflight publication2fa92d27766a3d161bc1740a70de69eac4e0a66d/deploy6b0a6667fe792df20321d9a8 passed with its exact synthetic pilot included. Separate diagnostic6b0a679f33b91a7f0bf9cdff progressed through authenticated rejected-file retention, committed-response-loss proposal replay, accepted scope, private draft visibility, protected reference, correction/resubmission, private certificate, dual consent, exact public field projection, visitor navigation, responsive capture, isolation/database guards and UI revocation. It then failed in idempotency-membership: HTTP500 where200 was expected. This is a concrete remaining defect; no final controls PASS, invited identity/expiry acceptance or whole-phase closure.
+
+Runtime independently verified cleanup of run b093830e-f25a-4c76-95fa-b3f927640ce0. Separate MCP READ ONLY confirmed zero owned users/workspaces. Diagnostic mode restored off, S16 off, S18 preflight, its pilot removed from future-build configuration. The currently served function bundle still includes only the already-published synthetic pilot until a new build; no real workspace added. All ten private screenshots downloaded with manifest/hash verification. Parent visually inspected375px disclosure,320px professional certificate,1440px company certificate: content wraps, no horizontal overflow; Netlify staging badge overlaps the bottom navigation and some screenshots catch the authorization loading state, so this is not blanket UX approval.
+
+The service retries P2034/P2002 but lacks the explicit raw-query SQLSTATE retry used by collaboration cancellation; real local reproduction is being developed before claiming this as root cause. Added fixed safe milestones distinguish creation replay, concurrent approval replay, live membership, approval/revocation race and expiry; plugin10/10 tests pass. Production is untouched. Fresh production backup and partial local restore are recorded separately in production51-restore-20261128.md.
+
+
+### Observable diagnostic / configuration correction — 2026-11-28
+
+Application630cf427ea3853baf469c8a5fb6d7083e5322f93 passed exact preflight deploy6b0a63a5041ca5a5a539a44f. Diagnostic runner2fa92d27766a3d161bc1740a70de69eac4e0a66d ran against that immutable served target in prebuild deploy6b0a65b724901a351bb0b96c; it did not publish. The prior automatic push build failed closed at the candidate guard. Real authenticated rejected-upload validation completed before contextual-request creation returned403 instead of201. The served preflight bundle had not incorporated the new SHA-owned pilot; changing build environment alone did not update that function bundle. Do not relax product authorization to pass this fixture.
+
+Run e4583114-1d7a-41c9-9253-95784e3857f3 cleaned with independent runtime readback; separate MCP read-only check returned zero owned users/workspaces. One private artifact was downloaded with SHA256 verification and visually inspected at375px: inline rejection wraps, accepted preview/text remain, controls fit. Missing closure/disclosure images were explicitly reported; no overall acceptance claimed. Media90767dc0-db89-403e-bfd5-f54737824399 remains four verified immutable test objects for the next isolated attempt. Diagnostic flags restored off.
+
+Correction is a preflight-only publication of2fa92d2 with only its synthetic pilot s13-need-2fa92d27766a3d16 added, followed by a separate diagnostic pinned to that exact deploy. Preflight build/deploy6b0a6667fe792df20321d9a6/6b0a6667fe792df20321d9a8 is in progress. Await exact preflight and diagnostic receipts plus cleanup; no production publication.
+
+
 ### Recovery of current run CLOSED — 2026-11-28 (America/Lima)
 
 Run `1dbd10a7-f1a0-43e1-a1ae-417f15f8e0e2` recovered using new independently reviewed manifest `65c8d55ad9d471cf6bdc54365b578c0f2a4e47310d8bbc173719ca4b0b36eea0`; two read-only inventories matched exactly. Recovery candidate `f3618eecbbbfaf44a5296d9040703c8856aa557a` rehearsed on deploy `6b0a626e9f0b4dde98cbd990` with passed=true/intact, then cleaned on `6b0a62ab2d9337532332b4dc` with passed=true/known-rows-absent. Both recovery-only builds intentionally cancelled before application publication. Existing restricted runtime, verified TLS, unchanged triggers, SERIALIZABLE and independent reconciliation were retained; no DDL, grants or production mutation.
