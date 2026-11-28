@@ -33,16 +33,20 @@ async function run(stage, { utils }) {
   // Only this non-publishing prebuild gets a fixed 35m budget; failures still fail.
   const extendedDiagnostic = s22 && stage === "prepare" &&
     /^[a-f0-9]{40}\/[a-f0-9]{24}$/.test(process.env.S20_STAGING_DIAGNOSTIC_TARGET || "");
+  const s17Partition = s22 && [process.env.S17_ACCEPTANCE_PARTITION, process.env.S17_STAGING_DIAGNOSTIC_TARGET]
+    .some(value => value !== undefined && value !== "off");
   const result = await runWithSafeProgress(process.execPath, ["--import", "tsx", resolve(runner), stage], {
-    cwd: process.cwd(), env: process.env, encoding: "utf8", timeout: extendedDiagnostic ? 2_100_000 : 1_100_000, shell: false,
+    cwd: process.cwd(), env: process.env, encoding: "utf8", timeout: s17Partition ? 720_000 : extendedDiagnostic ? 2_100_000 : 1_100_000, shell: false,
   });
   // Raw output is retained only in bounded buffers for the structural summary.
   // The helper emits allowlisted progress while the runner is still active.
   const diagnostics = `${result.stdout || ""}\n${result.stderr || ""}`;
+  const partitionReceipts = [];
   const attentionSteps = [];
   for (const line of diagnostics.split(/\r?\n/)) {
     try {
       const entry = JSON.parse(line);
+      if (entry.gate === "s17-partition" && entry.passed === true) partitionReceipts.push(entry);
       const phase = entry.phase || entry.failedPhase;
       if (["s06", "s07", "s08", "s09", "s10", "s11", "s12", "s13", "s14", "s15", "s16-s17-draft", "s18-preflight", "s18-hosted"].includes(entry.gate) && /^[a-z0-9-]{1,60}$/.test(phase || "")) {
         attentionSteps.push(entry.gate + ":" + phase);
@@ -60,9 +64,19 @@ async function run(stage, { utils }) {
   }
   const locations = [...new Set(diagnostics.match(/(?:s24-acceptance|s24-readers|s24-cleanup|hosted-public-work-case|test-platform-staging-[a-z0-9-]+|run-platform-staging-cloud|platform-staging-cloud|workspace-administration-test-target|run-workspace-administration-staging|test-workspace-administration-authenticated|verify-s16-collaboration|s16-[a-z-]+|verify-s15-conversation|s15-[a-z-]+|verify-s14-evaluation|s14-[a-z-]+|verify-s13-discovery|s13-[a-z-]+|verify-s12-need|s12-[a-z-]+|verify-s11-record|s11-[a-z-]+|verify-s10-archive|s10-[a-z-]+|verify-s09-visitor|s09-[a-z-]+|verify-s08-review|s08-[a-z-]+|verify-s07-endorsement|s07-[a-z-]+|verify-s06-sharing|s06-[a-z-]+)\.ts:\d+:\d+/g) || [])].slice(0, 6);
   const codes = [...new Set(diagnostics.match(/\b(?:ERR_ASSERTION|TimeoutError|P\d{4}|SOURCE_REVOKED|PROVIDER_UNAVAILABLE)\b/g) || [])].slice(0, 6);
-  if (result.status !== 0) {
+  const receipt = partitionReceipts[0];
+  const partitionReceiptValid = !s17Partition || (stage === "prepare" && partitionReceipts.length === 1 &&
+    receipt.partition === process.env.S17_ACCEPTANCE_PARTITION && receipt.run === process.env.S17_PARTITION_RUN &&
+    receipt.target === "staging" && receipt.buildCommit === process.env.COMMIT_REF && receipt.buildDeployId === process.env.DEPLOY_ID &&
+    `${receipt.servedCommit}/${receipt.servedDeployId}` === process.env.S17_STAGING_DIAGNOSTIC_TARGET &&
+    receipt.workspace === process.env.S17_EXCLUSIVE_FIXTURE_WORKSPACE && receipt.fullFlowEquivalent === false &&
+    receipt.fixture === "fresh-seeded-accepted-provenance" && receipt.cleanup === "independent-readback" &&
+    Number.isSafeInteger(receipt.elapsedMs) && receipt.elapsedMs >= 0 && receipt.elapsedMs < 720_000);
+  if (result.status !== 0 || !partitionReceiptValid) {
     const fail = stage === "verify" ? utils.build.failPlugin : utils.build.failBuild;
     fail(`Staging ${stage} failed; production release remains blocked. ${JSON.stringify({ locations, codes, attentionSteps: attentionSteps.slice(-12) })}`);
+  } else if (s17Partition && stage === "prepare") {
+    utils.build.cancelBuild("S17 bounded partition completed and cleaned; seeded follow-up only, not full-flow equivalence; existing deploy remains active.");
   } else if (s22 && stage === "prepare" && process.env.S20_OWNED_RECOVERY && process.env.S20_OWNED_RECOVERY !== "off") {
     utils.build.cancelBuild("S20 owned recovery completed; the existing deploy remains active.");
   } else if (s22 && stage === "prepare" && process.env.S20_STAGING_DIAGNOSTIC_TARGET && process.env.S20_STAGING_DIAGNOSTIC_TARGET !== "off") {

@@ -28,6 +28,13 @@ async function main() {
   assert.equal(process.env.COMMIT_REF, commit);
   assert.equal(process.env.S22_STAGING_CANDIDATE_SHA, commit);
   assert.match(process.env.DEPLOY_ID || "", /^[a-f0-9]{24}$/);
+  const s17Partition = [process.env.S17_ACCEPTANCE_PARTITION, process.env.S17_STAGING_DIAGNOSTIC_TARGET]
+    .some(value => value !== undefined && value !== "off");
+  if (s17Partition) {
+    assert.equal(stage, "prepare", "S17 partitions are non-publishing prebuild diagnostics only");
+    const { assertS17Partition } = await import("./lib/s17-partition-contract");
+    assertS17Partition(process.env);
+  }
   const marker = { kind: "workspace-administration", siteId: process.env.SITE_ID, commit, deployId: process.env.DEPLOY_ID };
   const db = new PrismaClient();
   try {
@@ -59,6 +66,12 @@ async function main() {
       await writeFile("public/__terraqo_s22_candidate.json", JSON.stringify(marker));
       const env: NodeJS.ProcessEnv = { NODE_ENV: "production", ...Object.fromEntries(Object.entries(process.env).filter(([key]) => /^(PATH|HOME|TMPDIR|TEMP|TMP|SYSTEMROOT|WINDIR|USERPROFILE|LOCALAPPDATA)$/i.test(key))) };
       execFileSync(process.execPath, ["node_modules/playwright/cli.js", "install", "chromium"], { env, timeout: 180000, windowsHide: true, stdio: "pipe" });
+      if (s17Partition) {
+        step = "s17-bounded-partition";
+        const { verifyS17Partition } = await import("./verify-s17-partition");
+        await verifyS17Partition();
+        return;
+      }
       const recoveryDiagnostic = process.env.S20_STAGING_DIAGNOSTIC_TARGET;
       if (recoveryDiagnostic && recoveryDiagnostic !== "off") {
         assert.match(recoveryDiagnostic, /^[a-f0-9]{40}\/[a-f0-9]{24}$/);

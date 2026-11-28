@@ -52,11 +52,11 @@ await new Promise(resolve => {
     }
     if (!entry || !/^s(?:0[6-9]|1[0-9]|2[0-4])(?:-[a-z0-9]+){0,3}$/.test(entry.gate || '')) continue;
     const safe = { gate: entry.gate };
-    for (const key of ['passed', 'preflightPassed', 'acceptancePassed', 'fixturesWritten', 'hashesVerified', 'controlsPassed'])
+    for (const key of ['passed', 'preflightPassed', 'acceptancePassed', 'fixturesWritten', 'hashesVerified', 'controlsPassed', 'fullFlowEquivalent'])
       if (typeof entry[key] === 'boolean') safe[key] = entry[key];
-    for (const key of ['phase', 'failedPhase', 'cleanup', 'code', 'location', 'mode', 'run'])
+    for (const key of ['phase', 'failedPhase', 'cleanup', 'code', 'location', 'mode', 'run', 'partition', 'servedCommit', 'servedDeployId', 'buildCommit', 'buildDeployId'])
       if (typeof entry[key] === 'string' && /^[a-zA-Z0-9_.:-]{1,100}$/.test(entry[key])) safe[key] = entry[key];
-    for (const key of ['users', 'workspaces', 'collaborations', 'disclosures', 'actual', 'expected'])
+    for (const key of ['users', 'workspaces', 'collaborations', 'disclosures', 'actual', 'expected', 'elapsedMs'])
       if (Number.isSafeInteger(entry[key]) && entry[key] >= 0) safe[key] = entry[key];
     const line = JSON.stringify(safe);
     if (!events.has(line)) { events.add(line); console.log(line); }

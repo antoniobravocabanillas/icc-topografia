@@ -8,7 +8,7 @@ import { waitForViewportPaint } from "./viewport-paint";
 const expect = baseExpect.configure({ timeout: 45000 });
 type Row = { id: string; digest: string; status: string; workspaceApproved: boolean; professionalApproved: boolean };
 export async function verifyDisclosureJourney(input: { origin: string; collaborationId: string; db: PrismaClient;
-  f: S16Fixture; sessions: Record<"company" | "professional" | "other" | "anonymous", BrowserContext>;
+  f: Pick<S16Fixture, "owner" | "author" | "otherOwner" | "workspace">; sessions: Record<"company" | "professional" | "other" | "anonymous", BrowserContext>;
   pages: [Page, Page]; artifactDir: string }) {
   const { origin, collaborationId: id, db, f, sessions: s, pages: [company, professional], artifactDir } = input;
   const base = `/api/v1/collaborations/${id}/certificate-disclosures`;
