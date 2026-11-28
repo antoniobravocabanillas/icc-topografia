@@ -164,7 +164,7 @@ test("hooks return promises and preserve timeout, failure summary and successful
 
 test("successful workspace prepare preserves each recovery cancellation", async () => {
   const source = readFileSync(join(__dirname, "index.cjs"), "utf8");
-  for (const [flag, prefix] of [["S20_OWNED_RECOVERY", "S20"], ["S19_STAGING_DIAGNOSTIC_TARGET", "S19"], ["S24_STAGING_DIAGNOSTIC_TARGET", "S24"]]) {
+  for (const [flag, prefix] of [["S20_OWNED_RECOVERY", "S20"], ["S20_STAGING_DIAGNOSTIC_TARGET", "S20"], ["S19_STAGING_DIAGNOSTIC_TARGET", "S19"], ["S24_STAGING_DIAGNOSTIC_TARGET", "S24"]]) {
     const calls = [];
     const context = {
       module: { exports: {} }, console: { log: () => {} },

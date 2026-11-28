@@ -60,6 +60,8 @@ async function run(stage, { utils }) {
     fail(`Staging ${stage} failed; production release remains blocked. ${JSON.stringify({ locations, codes, attentionSteps: attentionSteps.slice(-12) })}`);
   } else if (s22 && stage === "prepare" && process.env.S20_OWNED_RECOVERY && process.env.S20_OWNED_RECOVERY !== "off") {
     utils.build.cancelBuild("S20 owned recovery completed; the existing deploy remains active.");
+  } else if (s22 && stage === "prepare" && process.env.S20_STAGING_DIAGNOSTIC_TARGET && process.env.S20_STAGING_DIAGNOSTIC_TARGET !== "off") {
+    utils.build.cancelBuild("S20 staging diagnostic completed; the existing deploy remains active.");
   } else if (s22 && stage === "prepare" && process.env.S19_STAGING_DIAGNOSTIC_TARGET && process.env.S19_STAGING_DIAGNOSTIC_TARGET !== "off") {
     utils.build.cancelBuild("S19 staging diagnostic completed; the existing deploy remains active.");
   } else if (s22 && stage === "prepare" && process.env.S24_STAGING_DIAGNOSTIC_TARGET && process.env.S24_STAGING_DIAGNOSTIC_TARGET !== "off") {

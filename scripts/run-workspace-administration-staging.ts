@@ -59,6 +59,28 @@ async function main() {
       await writeFile("public/__terraqo_s22_candidate.json", JSON.stringify(marker));
       const env: NodeJS.ProcessEnv = { NODE_ENV: "production", ...Object.fromEntries(Object.entries(process.env).filter(([key]) => /^(PATH|HOME|TMPDIR|TEMP|TMP|SYSTEMROOT|WINDIR|USERPROFILE|LOCALAPPDATA)$/i.test(key))) };
       execFileSync(process.execPath, ["node_modules/playwright/cli.js", "install", "chromium"], { env, timeout: 180000, windowsHide: true, stdio: "pipe" });
+      const recoveryDiagnostic = process.env.S20_STAGING_DIAGNOSTIC_TARGET;
+      if (recoveryDiagnostic && recoveryDiagnostic !== "off") {
+        assert.match(recoveryDiagnostic, /^[a-f0-9]{40}\/[a-f0-9]{24}$/);
+        assert.equal(process.env.S16_COLLABORATION_GATE, "synthetic-only");
+        assert.equal(process.env.S18_STAGING_GATE, "off");
+        for (const flag of ["S20_OWNED_RECOVERY", "S19_STAGING_DIAGNOSTIC_TARGET", "S24_STAGING_DIAGNOSTIC_TARGET"])
+          assert.ok(!process.env[flag] || process.env[flag] === "off");
+        const [servedCommit, servedDeploy] = recoveryDiagnostic.split("/");
+        const previousCandidate = process.env.S22_STAGING_CANDIDATE_SHA;
+        const previousDeploy = process.env.DEPLOY_ID;
+        try {
+          process.env.S22_STAGING_CANDIDATE_SHA = servedCommit;
+          process.env.DEPLOY_ID = servedDeploy;
+          step = "s20-served-recovery-diagnostic";
+          const { verifyS16Collaboration } = await import("./verify-s16-collaboration");
+          await verifyS16Collaboration();
+        } finally {
+          process.env.S22_STAGING_CANDIDATE_SHA = previousCandidate;
+          process.env.DEPLOY_ID = previousDeploy;
+        }
+        return;
+      }
       const archiveDiagnostic = process.env.S19_STAGING_DIAGNOSTIC_TARGET;
       if (archiveDiagnostic && archiveDiagnostic !== "off") {
         assert.match(archiveDiagnostic, /^[a-f0-9]{40}\/[a-f0-9]{24}$/);

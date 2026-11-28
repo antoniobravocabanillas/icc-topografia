@@ -33,7 +33,21 @@ await new Promise(resolve => {
     let entry;
     try { entry = JSON.parse(candidate); } catch {
       const milestone = candidate.match(/^S17_DISCLOSURE_STEP ([a-z-]{1,60})$/);
-      if (!milestone) continue;
+      if (!milestone) {
+        const stages = [
+          [/Creating an optimized production build/, 'application-compilation'],
+          [/Compiled successfully/, 'application-compiled'],
+          [/Linting and checking validity of types/, 'lint-and-types'],
+          [/Generating static pages/, 'static-generation'],
+          [/Functions bundling/, 'functions-bundling'],
+          [/PASS S22 staging preflight/, 'staging-preflight'],
+          [/Failed to compile/, 'compilation-failed'],
+        ];
+        for (const [pattern, stage] of stages) if (pattern.test(candidate) && !events.has(stage)) {
+          events.add(stage); console.log(JSON.stringify({ buildProgress: stage }));
+        }
+        continue;
+      }
       entry = { gate: 's17-disclosure', phase: milestone[1] };
     }
     if (!entry || !/^s(?:0[6-9]|1[0-9]|2[0-4])(?:-[a-z0-9]+){0,3}$/.test(entry.gate || '')) continue;

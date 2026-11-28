@@ -481,6 +481,20 @@ export async function runS16Journey(input: { origin: string; target: "local" | "
         failures.push(error);
       }
     }
+    if (input.target === "staging") {
+      step("s20-private-visual-evidence");
+      try {
+        // Diagnostic builds may inspect an older served candidate. Store evidence
+        // under the actual build identity; the verifier separately pins the app.
+        const blobContext = JSON.parse(Buffer.from(process.env.NETLIFY_BLOBS_CONTEXT || "", "base64").toString("utf8"));
+        const { exportS20Artifacts } = await import("./s20-hosted-artifacts");
+        await exportS20Artifacts(resolve("output/playwright/s16", f.run), f.run,
+          blobContext.deployID, process.env.COMMIT_REF!);
+      } catch {
+        console.error(JSON.stringify({ gate: "s16-s17-draft", failedPhase: "s20-private-visual-evidence" }));
+        failures.push(new Error("S20 visual evidence export failed"));
+      }
+    }
     if (failures.length) throw new AggregateError(failures, "S16 journey/cleanup failed");
     assert.ok(result);
     return { run: f.run, databaseCleanup: "independent-readback", ...result };
