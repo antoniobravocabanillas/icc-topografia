@@ -61,10 +61,19 @@ try {
  await db.query(artifact.graphGuard); await db.query('ROLLBACK');
  assert.deepEqual((await db.query(artifact.observedSql)).rows,before);
  console.log('PASS real PostgreSQL: 62 rows removed transactionally and rollback preserved all');
- await db.query('INSERT INTO icc."TerraqoConversationContext" (id,kind,"referenceId") VALUES (\'external-context\',\'EVALUATION\',$1)',[id('TerraqoEvaluationDossier')]);
+ for(const [kind,target] of [['EVALUATION','TerraqoEvaluationDossier'],['NEED','TerraqoWorkNeed'],['EVIDENCE','TerraqoWorklogEntry']]) {
+ await db.query('INSERT INTO icc."TerraqoConversationContext" (id,kind,"referenceId") VALUES (\'external-context\',$1,$2)',[kind,id(target)]);
  await db.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
  await assert.rejects(db.query(guards),/External logical reference/); await db.query('ROLLBACK');
  await db.query('DELETE FROM icc."TerraqoConversationContext" WHERE id=\'external-context\'');
+ }
+ for(const workspace of manifest.inventory.find(t=>t.table==='icc."TerraqoWorkspace"').rows) {
+  await db.query('INSERT INTO icc."TerraqoUsageBucket" (id,"ownerKey") VALUES (\'unreviewed-bucket\',$1)',['workspace:'+workspace.refs.id]);
+  await db.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
+  await assert.rejects(db.query(guards),/Unreviewed usage bucket/); await db.query('ROLLBACK');
+  await assert.rejects(db.query(artifact.graphGuard),/Unreviewed usage bucket/);
+  await db.query('DELETE FROM icc."TerraqoUsageBucket" WHERE id=\'unreviewed-bucket\'');
+ }
  await db.query('UPDATE icc."User" SET id=id||\'-drift\' WHERE id=$1',[manifest.inventory.find(t=>t.table==='icc."User"').rows.find(r=>r.refs.id.startsWith('s13-scoped-')).refs.id]);
  await db.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
  await assert.rejects(db.query(guards),/Snapshot changed/); await db.query('ROLLBACK');

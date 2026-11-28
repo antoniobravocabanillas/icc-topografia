@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { verifyRecoveryManifest } from './s20-recovery-manifest.mjs';
 
-export const reviewedS20Digest = '60628e780c317c6e2aad183995d5175fb880211edf0d8449dd4269eedfda7e90';
+export const reviewedS20Digest = '65c8d55ad9d471cf6bdc54365b578c0f2a4e47310d8bbc173719ca4b0b36eea0';
 const literal = value => "'" + String(value).replaceAll("'", "''") + "'";
 const order = ['TerraqoCertificateDisclosureEvent','TerraqoCertificateDisclosure','TerraqoCollaborationCertificate',
   'TerraqoClosureReference','TerraqoClosureRevision','TerraqoCollaborationClosure','TerraqoCollaborationAcceptance',
@@ -19,7 +19,7 @@ export function buildS20OwnedRecoverySql(sealed) {
   assert.equal(sealed.digest, reviewedS20Digest, 'Unreviewed snapshot');
   const m = verifyRecoveryManifest(sealed);
   assert.equal(m.project, 'mghdpciewbsowjrjwmwk');
-  assert.equal(m.run, '3cf02ab5-53ca-4c3a-8460-3a6431924e85');
+  assert.equal(m.run, '1dbd10a7-f1a0-43e1-a1ae-417f15f8e0e2');
   assert.deepEqual(m.external, []);
   const nonempty = m.inventory.filter(t => t.rows.length);
   assert.equal(nonempty.reduce((n,t) => n+t.rows.length,0),61);
@@ -29,13 +29,21 @@ export function buildS20OwnedRecoverySql(sealed) {
   }
   const rows = name => m.inventory.find(t => t.table === `icc."${name}"`)?.rows ?? [];
   const sessionIdentifiers = rows('User').map(r=>literal('web-cv-session:'+r.refs.id)).join(',');
-  const usageOwners = rows('User').map(r=>literal('user:'+r.refs.id)).join(',');
+  const usageOwners = [...rows('User').map(r=>literal('user:'+r.refs.id)),
+    ...rows('TerraqoWorkspace').map(r=>literal('workspace:'+r.refs.id))].join(',');
   const predicate = name => `id IN (${rows(name).map(r => literal(r.refs.id)).join(',')})`;
   const observed = nonempty.map(t => `SELECT ${literal(t.table)} AS "table",jsonb_build_array(id) AS "primaryKey",md5(to_jsonb(t)::text) AS fingerprint FROM ${t.table} t WHERE ${predicate(t.table.replace(/^icc\."|"$/g,''))}`);
   observed.push(`SELECT 'session-token' AS "table",jsonb_build_array(identifier,md5(to_jsonb(t)::text)) AS "primaryKey",md5(to_jsonb(t)::text) AS fingerprint FROM icc."VerificationToken" t WHERE identifier IN (${sessionIdentifiers})`);
   observed.push(`SELECT 'usage-bucket' AS "table",jsonb_build_array(id) AS "primaryKey",md5(to_jsonb(t)::text) AS fingerprint FROM icc."TerraqoUsageBucket" t WHERE "ownerKey" IN (${usageOwners})`);
   const expected = nonempty.flatMap(t => t.rows.map(r=>({table:t.table,primaryKey:[r.refs.id],fingerprint:r.fingerprint})));
   expected.push(...m.sessionTokens.map(t=>({table:'session-token',primaryKey:[t.identifier,t.fingerprint],fingerprint:t.fingerprint})));
+  const inverseContextGuard = `DO $inverse_contexts$ BEGIN
+ IF EXISTS(SELECT 1 FROM icc."TerraqoConversationContext" WHERE NOT (${predicate('TerraqoConversationContext')})
+ AND "referenceId" IN (${nonempty.flatMap(t=>t.rows.map(r=>literal(r.refs.id))).join(',')}))
+ THEN RAISE EXCEPTION 'External logical reference'; END IF;
+ IF EXISTS(SELECT 1 FROM icc."TerraqoUsageBucket" WHERE "ownerKey" IN (${usageOwners}))
+ THEN RAISE EXCEPTION 'Unreviewed usage bucket'; END IF;
+END $inverse_contexts$;`;
   const graphGuard = `DO $graph$
 DECLARE m jsonb := ${literal(JSON.stringify(m.inventory))}::jsonb; fk record; parent_entry jsonb; child_entry jsonb; parent_row jsonb; pair record; match_json jsonb; extra boolean;
 BEGIN
@@ -53,7 +61,8 @@ BEGIN
    IF extra THEN RAISE EXCEPTION 'Unexpected dependent record'; END IF;
   END LOOP;
  END LOOP;
-END $graph$;`;
+END $graph$;
+${inverseContextGuard}`;
   const guards = `SET LOCAL lock_timeout='3s';
 SET LOCAL statement_timeout='40s';
 ${[...new Set([...m.inventory.map(t=>t.table),'icc."VerificationToken"'])].sort().map(t=>`LOCK TABLE ${t} IN SHARE ROW EXCLUSIVE MODE;`).join('\n')}
@@ -75,13 +84,6 @@ DO $semantics$ BEGIN
   (kind='CLOSURE' AND "referenceId" IN (${rows('TerraqoClosureRevision').map(r=>literal(r.refs.id)).join(',')}))
  )) THEN RAISE EXCEPTION 'Unexpected conversation context'; END IF;
 END $semantics$;
-DO $inverse_contexts$ BEGIN
- IF EXISTS(SELECT 1 FROM icc."TerraqoConversationContext" WHERE NOT (${predicate('TerraqoConversationContext')}) AND (
-  (kind='EVALUATION' AND "referenceId" IN (${rows('TerraqoEvaluationDossier').map(r=>literal(r.refs.id)).join(',')})) OR
-  (kind='PROPOSAL' AND "referenceId" IN (${rows('TerraqoCollaborationProposal').map(r=>literal(r.refs.id)).join(',')})) OR
-  (kind='CLOSURE' AND "referenceId" IN (${rows('TerraqoClosureRevision').map(r=>literal(r.refs.id)).join(',')}))
- )) THEN RAISE EXCEPTION 'External logical reference'; END IF;
-END $inverse_contexts$;
 ${graphGuard}`;
   const mutations = [];
   for (const name of order) {
