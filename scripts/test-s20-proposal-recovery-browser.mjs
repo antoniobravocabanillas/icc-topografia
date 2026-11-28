@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { chromium, expect } from '@playwright/test';
 
 const browser = await chromium.launch();
@@ -7,6 +7,11 @@ await mkdir('output/playwright/s20-recovery', { recursive: true });
 try {
   for (const width of [1440, 375]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
+    await page.route('**/fonts/satoshi/*.woff2', async route => {
+      const name = new URL(route.request().url()).pathname.split('/').pop();
+      assert.ok(['satoshi-regular.woff2', 'satoshi-bold.woff2'].includes(name));
+      await route.fulfill({ contentType: 'font/woff2', body: await readFile(new URL(`../public/fonts/satoshi/${name}`, import.meta.url)) });
+    });
     const requests = [];
     // Model the server having accepted the operation while its response is lost.
     // This proves component retry behavior, not PostgreSQL durability/idempotency.
@@ -22,6 +27,7 @@ try {
       return route.fulfill({ status: 201, json: { data: { id: 'synthetic-collaboration' } } });
     });
     await page.goto('http://localhost:3190/recovery');
+    await page.evaluate(() => document.fonts.ready);
     const panel = page.getByTestId('collaboration-panel');
     await expect(panel).toHaveAttribute('aria-busy', 'false');
     await panel.getByLabel('Alcance de esta versión', { exact: true }).fill('Inspección de prueba conservada');
