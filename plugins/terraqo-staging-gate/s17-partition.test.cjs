@@ -56,13 +56,13 @@ test("partition final streams only safe identity and bounded coverage, never sec
 });
 
 // Core is an independent coverage claim; seeded-provenance receipts cannot pass it.
-test("core hook requires exact core coverage and manifest receipt within sixteen minutes", async () => {
+test("core hook requires exact core coverage and manifest receipt within twenty minutes", async () => {
   const source = readFileSync(join(__dirname, "index.cjs"), "utf8");
   const coreEnv = { ...env, S17_ACCEPTANCE_PARTITION: "core", S17_CORE_MEDIA_CONFIRM: "store/key/hash" };
   const core = { ...receipt, partition: "core", fixture: "fresh-prerequisites-real-proposal-closure",
     media: { store: "store", key: "key", sha256: "hash", cleanup: "operator-owned" } };
-  for (const [value, expected] of [[core, "cancel"], [receipt, "fail"],
-    [{ ...core, fixture: receipt.fixture }, "fail"], [{ ...core, elapsedMs: 960_000 }, "fail"],
+  for (const [value, expected] of [[core, "cancel"], [{ ...core, elapsedMs: 1_050_000 }, "cancel"], [receipt, "fail"],
+    [{ ...core, fixture: receipt.fixture }, "fail"], [{ ...core, elapsedMs: 1_200_000 }, "fail"],
     [{ ...core, media: { ...core.media, key: "foreign" } }, "fail"], [{ ...core, media: undefined }, "fail"]]) {
     const calls = [];
     const context = { module: { exports: {} }, console: { log: () => {} },
@@ -71,7 +71,7 @@ test("core hook requires exact core coverage and manifest receipt within sixteen
         if (name === "node:child_process") return { spawnSync: () => ({ status: 0 }) };
         if (name === "./production-environment.cjs") return { assertProductionEnvironment: () => {} };
         if (name === "./safe-progress.cjs") return { runWithSafeProgress: async (_c, _a, options) => {
-          assert.equal(options.timeout, 960_000);
+          assert.equal(options.timeout, 1_200_000);
           return { status: 0, stdout: JSON.stringify(value), stderr: "" };
         } };
         return require(name);

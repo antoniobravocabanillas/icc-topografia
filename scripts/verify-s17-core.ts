@@ -6,7 +6,7 @@ import { chromium } from "@playwright/test";
 import { sharingSession } from "./lib/s06-sharing-browser";
 import { journey } from "./lib/s16-collaboration-browser";
 import { ownedIds } from "./lib/s16-collaboration-fixture";
-import { assertS17Partition, S17_JOURNEY_MS, S17_HOSTED_MS } from "./lib/s17-partition-contract";
+import { assertS17Partition, S17_CORE_JOURNEY_MS as S17_JOURNEY_MS, S17_CORE_HOSTED_MS as S17_HOSTED_MS } from "./lib/s17-partition-contract";
 import { assertS17Guards } from "./lib/s17-partition-fixture";
 import { coreMedia, seedS17Core } from "./lib/s17-core-fixture";
 import { coreGraph, cleanS17Core } from "./lib/s17-core-cleanup";

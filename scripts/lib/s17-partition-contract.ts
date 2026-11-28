@@ -4,6 +4,10 @@ import { assertWorkspaceAdministrationTestTarget } from "./workspace-administrat
 export type S17Partition = "disclosure" | "cancellation" | "core";
 export const S17_JOURNEY_MS = 12 * 60_000;
 export const S17_HOSTED_MS = 16 * 60_000;
+// Core includes proposal recovery, two closure revisions and final access denials.
+// Hosted run reached those denials at 12m; retain 4m cleanup below the 30m site cap.
+export const S17_CORE_JOURNEY_MS = 16 * 60_000;
+export const S17_CORE_HOSTED_MS = 20 * 60_000;
 export const partitionWorkspace = (run: string) => "s17-partition-" + run;
 export const partitionFlags = ["TERRAQO_DISCOVERY_NEEDS_V1", "TERRAQO_CONTEXTUAL_MESSAGING_V1", "TERRAQO_COLLABORATION_V1",
   "TERRAQO_CLOSURE_V1", "TERRAQO_CERTIFICATE_DISCLOSURE_V1"] as const;

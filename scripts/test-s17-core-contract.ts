@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { assertS17Partition, partitionFlags, partitionWorkspace, S17_JOURNEY_MS, S17_HOSTED_MS } from "./lib/s17-partition-contract";
+import { assertS17Partition, partitionFlags, partitionWorkspace, S17_JOURNEY_MS, S17_HOSTED_MS, S17_CORE_JOURNEY_MS, S17_CORE_HOSTED_MS } from "./lib/s17-partition-contract";
 const run = randomUUID();
 const env = { DATABASE_URL: "postgresql://terraqo_s22_test:synthetic@127.0.0.1:5432/postgres?schema=icc",
   TERRAQO_LOCAL_S22_TEST: "synthetic-only", TERRAQO_WORKSPACE_INVITATIONS_V1: "true", TERRAQO_TRANSACTIONAL_EMAIL_ENABLED: "false",
@@ -14,4 +14,7 @@ for (const override of [{ S17_PARTITION_CONFIRM: `disclosure/${run}` }, { TERRAQ
   { DATABASE_URL: env.DATABASE_URL.replace("127.0.0.1", "remote.invalid") }])
   assert.throws(() => assertS17Partition({ ...env, ...override }));
 assert.equal(S17_JOURNEY_MS, 720_000); assert.equal(S17_HOSTED_MS, 960_000);
-console.log("PASS core exact partition identity, conflict rejection and 12m/16m budgets");
+assert.equal(S17_CORE_JOURNEY_MS, 960_000); assert.equal(S17_CORE_HOSTED_MS, 1_200_000);
+assert.ok(S17_CORE_HOSTED_MS - S17_CORE_JOURNEY_MS >= 4 * 60_000);
+assert.ok(S17_CORE_HOSTED_MS < 30 * 60_000);
+console.log("PASS core exact identity, conflict rejection, 16m/20m core and unchanged 12m/16m follow-up budgets");
