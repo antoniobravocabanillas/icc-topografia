@@ -34,6 +34,13 @@ async function main() {
     step = "database-authority";
     const identity = await db.$queryRaw<Array<{ role: string; database: string; exposed: boolean }>>`SELECT current_user AS role, current_database() AS database, has_schema_privilege('anon','icc','USAGE') OR has_schema_privilege('authenticated','icc','USAGE') OR has_schema_privilege('service_role','icc','USAGE') AS exposed`;
     assert.deepEqual(identity, [{ role: "terraqo_staging_runtime", database: "postgres", exposed: false }]);
+    if (process.env.S20_OWNED_RECOVERY && process.env.S20_OWNED_RECOVERY !== "off") {
+      assert.equal(stage, "prepare");
+      step = "s20-owned-recovery";
+      const { recoverS20OwnedStaging } = await import("./lib/s20-owned-recovery.mjs");
+      await recoverS20OwnedStaging();
+      return;
+    }
     // Read-only preflight in both stages: never apply migrations from a deploy hook.
     step = "migration-ledger";
     // S18 fields are selected by shared document readers even with its UI flag off.
