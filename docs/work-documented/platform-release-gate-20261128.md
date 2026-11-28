@@ -2,6 +2,8 @@
 
 Production has NOT been updated. This record separates recovery, hosted acceptance and production readiness.
 
+Latest verified state: interrupted staging fixtures recovered; bounded disclosure and cancellation follow-ups passed on f6aef4805cb7a568155cecc39480bec795d061b8 with independent zero-residue readback. These seeded-provenance partitions are not equivalent to the complete proposal-to-closure flow. Production authority, provider-compatible full restore, seven-migration rehearsal and compatible fallback remain open. Chronological RUNNING/blocked recovery entries below are superseded only by their explicit later receipts.
+
 ## Verified in this continuation
 
 - Interrupted S20 synthetic database graph and its four owned media objects were recovered with exact-manifest rehearsal, restricted-runtime cleanup and independent readback.
@@ -57,3 +59,25 @@ Read-only provider evidence is strongly consistent with the cleanup Prisma45-sec
 Exact run cb787730-323a-42c4-b6db-16ce7d6c0d64 was inventoried twice unchanged:44 graph rows+1session,113 inspected tables,zero external FK edges,digest e64d9b14e8b4262e4f4e637cf66a5535ebed0db191a63a4e05dbc184266eb025. Independent critical review accepted the pinned empty-context predicate and explicit circular-reference clearing. Local PostgreSQL45-row rollback and external/logical/usage/drift refusal passed.
 
 Recovery candidate0e1549d5240a361452c26d676b9e0c74acbe5f9d: rollback6b0a7dd672f94c4cb7094f58 passed/intact; cleanup6b0a7e123584dd234ef1db3b passed/known-rows-absent. Independent Supabase MCP readback counted0 across the exact graph/session/usage keys. No blob objects were created. Diagnostic/recovery flags are off and original pilot configuration restored for future builds. Published1fa2baa remains; no production changes. The first attempt's operator receipt is preserved as output/s17-disclosure-operator-attempt1.json in the staging checkout.
+
+## Corrected bounded follow-up in progress
+
+Source d6355fb batches all relevant inbound/outbound FK probes into a single parameterized UNION ALL with validated edge ordinals. Real local PostgreSQL passed182/176 edges in one call, inbound/outbound adversarial dependencies, composite cross-schema keys, quoted identifiers and partial NULL, rollback and159-table empty readback with nine guards. Full TypeScript and focused lint passed. No guard was removed.
+
+Release f6aef4805cb7a568155cecc39480bec795d061b8 preflight6b0a7e7fd79a569d6c380e82 passed with fixturesWritten=false. Second disclosure diagnostic6b0a7f9f57274aa64bfa8430 is RUNNING, fresh run43ad858b-a091-4df3-a032-bb0eb74b9cc1, workspace s17-partition-43ad858b-a091-4df3-a032-bb0eb74b9cc1. Acceptance is not yet established. Preserve output/s17-disclosure-operator.json in release checkout for exact restoration/identity. No blobs are involved. Production unchanged.
+
+## Disclosure follow-up CLOSED — 2026-11-28
+
+The preceding RUNNING status is superseded. Diagnostic6b0a7f9f57274aa64bfa8430 emitted passed=true, partition=disclosure, cleanup=independent-readback, elapsedMs=526864, exact served deploy6b0a7e7fd79a569d6c380e82 and build deploy6b0a7f9f57274aa64bfa8430. It intentionally cancelled before publication. Real staging checks passed dual consent, exact public fields, visitor navigation, responsive captures, isolation, immutable SQL guards, CSRF/body limits, revocation, idempotency/concurrent approval, live membership, verified recipient, approval/revocation race and actual invitation expiry. This bounded seeded-provenance follow-up reports fullFlowEquivalent=false; it does not retrospectively pass the interrupted complete suite.
+
+Independent Supabase MCP readback found zero users, workspaces, disclosures, events, sessions, activity and usage records for exact run43ad858b-a091-4df3-a032-bb0eb74b9cc1. Operator restored original pilot configuration and disabled diagnostic modes; no media were created. Cancellation is the next independent bounded follow-up. Production remains unchanged and its authority/restore/migration/fallback gates remain open.
+
+## Cancellation follow-up CLOSED — 2026-11-28
+
+Exact preflight f6aef4805cb7a568155cecc39480bec795d061b8/deploy6b0a825e1851e19b0f3b2e8d passed with fixturesWritten=false and current plugin success. Diagnostic6b0a83873b275b12c1094f69 emitted passed=true, partition=cancellation, cleanup=independent-readback, elapsedMs=144592, servedDeployId=6b0a825e1851e19b0f3b2e8d and exact buildDeployId. Cancellation preserved the accepted proposal/acceptance history, recorded one event and one version increment, replayed the original response despite a later actor-name change, rejected conflicting replay and unauthenticated/foreign actors, and rendered the reason and original actor identity in both authenticated views. fullFlowEquivalent=false remains explicit. Intentional cancellation before publication is expected for this diagnostic.
+
+Independent Supabase MCP readback found zero actors, workspaces, collaborations, disclosures, disclosure events, sessions, activity and usage for run ed0e016a-2467-4d76-8ae5-416ca05e03f8. No media or emails were created. The operator restored baseline pilot configuration and disabled the diagnostic mode. A final ordinary preflight publication will refresh the served environment without a synthetic pilot; configuration restoration alone is not proof of that publication.
+
+Final baseline publication completed: f6aef4805cb7a568155cecc39480bec795d061b8/deploy6b0a84bcd37537062eeb6c0c published2026-11-28T07:41:09.495Z, exact current plugin success, preflightPassed=true, acceptancePassed=false, fixturesWritten=false. Before triggering it the guarded operator verified empty pilot list, all diagnostics/recovery off, existing restricted staging role, correct project/site/branch, transactional mail disabled and absent payment/provider-email keys. This publication refreshes the served bundle without the temporary synthetic pilot. Independent production readback still reports285b20ad45f79e80e0410967f399f561f0a64781,44 applied,0unfinished,PG17.2 and unchanged elevated authority; no production mutation.
+
+Next safe implementation block: a bounded real-authenticated proposal/lost-ack → acceptance → corrected closure → private certificate journey. Existing historical progress on2fa92d2 is not a current exact-candidate acceptance receipt. Keep disclosure/cancellation defaults and their complete-suite behavior unchanged; independently own and reconcile any new fixtures.

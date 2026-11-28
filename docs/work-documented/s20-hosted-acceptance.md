@@ -2,6 +2,12 @@
 
 ## Latest disposition: hosted acceptance NOT established
 
+### Current bounded receipts — 2026-11-28
+
+See [the current release gate](platform-release-gate-20261128.md) for the authoritative recovery and exact deployment receipts. The interrupted synthetic graphs and their owned media are recovered. On f6aef4805cb7a568155cecc39480bec795d061b8, separate disclosure and cancellation follow-ups passed in staging with independent zero-residue readback. They seed accepted provenance and explicitly report fullFlowEquivalent=false; neither establishes current proposal creation/lost-ack recovery through private-certificate issuance. That core journey is the next bounded validation block. Earlier HTTP500 and FK-cleanup latency defects have verified corrections; the older NOT-established heading still applies to overall S20, not to those closed follow-ups.
+
+The provider limit is now1800seconds on the isolated staging site. New partitions reserve12minutes for their journey and16minutes for the hook; the historical35-minute script budget below did not override the provider limit and must not be reused as evidence of available execution time. No fourth complete-suite retry is planned. Production remains unchanged.
+
 ### Local retry correction verified — 2026-11-28
 
 New retry helper covers only Prisma P2034/P2002 and P2010 with exact SQLSTATE40001/40P01, three complete SERIALIZABLE attempts maximum. Live flags, actor authorization, source state and exact idempotency replay are reevaluated on each attempt. Exhaustion becomes domain409; unknown SQL errors propagate without retry. Real disposable PostgreSQL18.4/Prisma6.19.3 reproduced P2010/40001 under concurrent parent updates; this confirms a service defect, not by itself the exact historical hosted500 mechanism. 40P01 was exercised by an actual SQL exception injection. Sixteen integration checks plus four bootstrap checks passed, including identical-key races, conflicting payload, full rollback, exhaustion, membership/flag changes,159-table cleanup and owned cluster removal. Full TypeScript and focused lint passed. Command: node scripts/test-s17-disclosure-retry-local.mjs --confirm=local-s17-disclosure-retry-only.

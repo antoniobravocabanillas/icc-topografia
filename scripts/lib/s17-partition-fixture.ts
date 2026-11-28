@@ -18,6 +18,7 @@ export async function assertS17Guards(db: PrismaClient) {
 
 /** Atomic fresh seed. A collision rolls back; the caller never owns an existing fixture. */
 export async function seedS17Partition(db: PrismaClient, run: string, partition: S17Partition) {
+  assert.notEqual(partition, "core", "Core must never seed accepted provenance");
   const workspace = partitionWorkspace(run), otherWorkspace = workspace + "-other";
   const owner = workspace + "-owner", author = workspace + "-author", otherOwner = workspace + "-outsider";
   const password = randomBytes(24).toString("base64url"), passwordHash = await bcrypt.hash(password, 10);

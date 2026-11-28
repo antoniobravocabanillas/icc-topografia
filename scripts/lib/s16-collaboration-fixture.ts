@@ -5,14 +5,14 @@ import { seedConversation, cleanConversation, verifyConversationRemoved,
   type ConversationFixture } from "@/scripts/lib/s15-conversation-fixture";
 
 export type S16Fixture = ConversationFixture;
-export type OwnedIds = { dossiers: string[]; conversations: string[]; collaborations: string[];
+export type OwnedIds = { requests?: string[]; proposalKeys?: string[]; dossiers: string[]; conversations: string[]; collaborations: string[];
   closures: string[]; revisions: string[]; certificates: string[] };
 export const ownedIds = (): OwnedIds => ({ dossiers: [], conversations: [], collaborations: [],
   closures: [], revisions: [], certificates: [] });
 export { seedConversation };
 
 /** Extra cancellation scenario only. Main proposal/acceptance is never seeded. */
-export async function seedCancellation(db: PrismaClient, f: S16Fixture, ids: OwnedIds) {
+export async function seedCancellation(db: PrismaClient, f: Pick<S16Fixture, "workspace" | "owner" | "author"> & { run: string }, ids: OwnedIds) {
   const value = await db.$transaction(async tx => {
     const conversation = await tx.terraqoConversation.create({ data: {
       workspaceId: f.workspace, createdById: f.owner, title: "S16 synthetic cancellation " + f.run,
@@ -35,7 +35,7 @@ export async function seedCancellation(db: PrismaClient, f: S16Fixture, ids: Own
 }
 
 /** Compare only fixture-owned sharing rows; unrelated tenants may change concurrently. */
-export async function sharingSnapshot(db: PrismaClient, f: S16Fixture) {
+export async function sharingSnapshot(db: PrismaClient, f: Pick<S16Fixture, "owner" | "author" | "publisher" | "otherOwner" | "workspace">) {
   const actors = { in: [f.owner, f.author, f.publisher, f.otherOwner] };
   return {
     collections: await db.terraqoShareCollection.findMany({ where: { createdById: actors }, orderBy: { id: "asc" } }),

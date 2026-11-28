@@ -9,8 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-// Disposable bootstrap copied from test-s17-partition-local.mjs; that script auto-runs
-// and cannot be imported as a library. Do not edit or execute the parent's suite here.
+// Shared disposable bootstrap. --core selects only the proposal-to-certificate partition.
 // No .env loading, client generation, migrations or external URL input.
 // Runtime services execute only in the identity-checked child process below.
 const exec = promisify(execFile);
@@ -26,7 +25,7 @@ const ident = value => { assert.match(value, /^[A-Za-z_][A-Za-z0-9_]*$/); return
 async function main() {
   const args = process.argv.slice(2);
   assert.ok(args.includes('--confirm=local-s17-partition-only'), 'Explicit disposable-loopback confirmation required');
-  assert.ok(args.every(a => a === '--confirm=local-s17-partition-only' || a.startsWith('--pg-bin=') || a === '--browser'));
+  assert.ok(args.every(a => a === '--confirm=local-s17-partition-only' || a.startsWith('--pg-bin=') || a === '--browser' || a === '--core'));
   const option = key => args.find(a => a.startsWith(`--${key}=`))?.slice(key.length + 3);
   const dependencies = root;
   const require = createRequire(path.join(dependencies, 'package.json'));
@@ -119,7 +118,7 @@ async function main() {
     catch (error) { await client.query('ROLLBACK'); throw error; }
     // Install the real disclosure DDL only on the identity-verified owned cluster.
     await client.query(await readFile(path.join(root, 'prisma/migrations/20261120000200_certificate_disclosure_consent/migration.sql'), 'utf8'));
-    if (args.includes('--browser')) await client.query(await readFile(path.join(root, 'prisma/migrations/20261120000300_professional_document_lifecycle/migration.sql'), 'utf8'));
+    if (args.includes('--browser') || args.includes('--core')) await client.query(await readFile(path.join(root, 'prisma/migrations/20261120000300_professional_document_lifecycle/migration.sql'), 'utf8'));
     const tables = (await client.query(`SELECT tablename FROM pg_tables WHERE schemaname='icc' ORDER BY tablename`)).rows.map(r => r.tablename);
     const empty = async c => {
       const counts = await c.query(tables.map(t => `SELECT '${t}' AS name, count(*)::int AS count FROM icc.${ident(t)}`).join(' UNION ALL '));
@@ -143,13 +142,17 @@ async function main() {
       TERRAQO_LOCAL_S22_TEST: 'synthetic-only', TERRAQO_WORKSPACE_INVITATIONS_V1: 'true',
       TERRAQO_TRANSACTIONAL_EMAIL_ENABLED: 'false' };
     const runtimeFiles = ['scripts/lib/s17-partition-fixture.ts', 'scripts/lib/s17-partition-cleanup.ts',
-      'scripts/test-s17-partition-postgres.ts', 'prisma/schema.prisma', 'node_modules/.prisma/client/schema.prisma'];
+      'scripts/test-s17-partition-postgres.ts', ...(args.includes('--core') ? [
+        'scripts/lib/s17-core-fixture.ts', 'scripts/lib/s17-core-cleanup.ts', 'scripts/lib/s16-collaboration-browser.ts',
+        'scripts/lib/s16-collaboration-fixture.ts', 'scripts/verify-s17-core.ts', 'scripts/test-s17-core-browser.ts',
+        'scripts/test-s17-core-postgres.ts', 'scripts/fixtures/public-archive/media/nivelacion.webp',
+      ] : []), 'prisma/schema.prisma', 'node_modules/.prisma/client/schema.prisma'];
     const hashes = await Promise.all(runtimeFiles.map(async file => [file, sha(await readFile(path.join(root, file)))]));
     console.log(`RUNTIME_INPUTS ${JSON.stringify(Object.fromEntries(hashes))}`);
     // Same-worktree generated client and tsx; never generate or borrow another checkout.
     let childError;
     try {
-      const result = await exec(process.execPath, ['--import', 'tsx', 'scripts/test-s17-partition-postgres.ts'], {
+      const result = await exec(process.execPath, ['--import', 'tsx', args.includes('--core') ? 'scripts/test-s17-core-postgres.ts' : 'scripts/test-s17-partition-postgres.ts'], {
         cwd: root, env: childEnv, windowsHide: true, timeout: 60_000, maxBuffer: 8 * 1024 * 1024,
       });
       process.stdout.write(result.stdout.replaceAll(secret, '[redacted]'));
@@ -163,11 +166,11 @@ async function main() {
     for (const [file, hash] of hashes) assert.equal(sha(await readFile(path.join(root, file))), hash, `Input changed during run: ${file}`);
     if (childError) throw childError;
     pass('actual partition tests completed with unchanged input hashes');
-    if (args.includes('--browser')) {
+    if (args.includes('--browser') || args.includes('--core')) {
       phase = 'real local Next authentication and browser';
       let browserError;
       try {
-        const result = await exec(process.execPath, ['--import', 'tsx', 'scripts/test-s17-partition-browser.ts'], {
+        const result = await exec(process.execPath, ['--import', 'tsx', args.includes('--core') ? 'scripts/test-s17-core-browser.ts' : 'scripts/test-s17-partition-browser.ts'], {
           cwd: root, env: childEnv, windowsHide: true, timeout: 1_100_000, maxBuffer: 8 * 1024 * 1024,
         });
         process.stdout.write(result.stdout.replaceAll(secret, '[redacted]'));
@@ -178,8 +181,9 @@ async function main() {
         browserError = error;
       }
       await independent('after real browser partitions');
+      for (const [file, hash] of hashes) assert.equal(sha(await readFile(path.join(root, file))), hash, `Input changed during browser: ${file}`);
       if (browserError) throw browserError;
-      pass('both real browser partitions passed and cleaned');
+      pass(args.includes('--core') ? 'real core browser passed and cleaned' : 'both real browser partitions passed and cleaned');
     }
   } finally {
     // Only connections verified against this owned cluster enter sessions.

@@ -95,16 +95,19 @@ async function captures(pages: [Page, Page], dir: string, state: string) {
   }
 }
 
-async function journey(s: Sessions, db: PrismaClient, f: S16Fixture, ids: OwnedIds, origin: string,
-  phase: (value: string) => void) {
+export type CoreJourneyFixture = Pick<S16Fixture, "owner" | "author" | "publisher" | "otherOwner" | "workspace" | "revision" | "profile" | "solo" | "photoId"> & { run: string };
+export async function journey(s: Sessions, db: PrismaClient, f: CoreJourneyFixture, ids: OwnedIds, origin: string,
+  phase: (value: string) => void, core = false) {
   const artifactDir = resolve("output/playwright/s16", f.run);
   await mkdir(artifactDir, { recursive: true });
   const company = await s.company.newPage(), professional = await s.professional.newPage();
   const pages: [Page, Page] = [company, professional];
   const runtimeErrors: string[] = [];
+  if (!core) {
   phase("s20-rejected-upload-retains-source");
   const { verifyHostedRejectedUpload } = await import("./s20-hosted-upload-recovery");
   await verifyHostedRejectedUpload(s.professional, origin, artifactDir);
+  }
   for (const page of pages) page.on("pageerror", error => runtimeErrors.push(error.name));
   const beforeSharing = await sharingSnapshot(db, f);
   assert.deepEqual(beforeSharing.memberships, [], "Professionals must remain external");
@@ -116,6 +119,7 @@ async function journey(s: Sessions, db: PrismaClient, f: S16Fixture, ids: OwnedI
   ids.dossiers.push(dossier.id);
   const note = "S16 solicitud sintética " + f.run;
   const request = await post<{ id: string; version: number }>(s.company, origin, "/api/v1/conversation-requests", { dossierId: dossier.id, note }, 201);
+  ids.requests?.push(request.id);
   // Accept the contextual request through the actual professional UI.
   const response = await professional.goto(origin + "/portal/mensajes", { waitUntil: "domcontentloaded" });
   assert.equal(response?.status(), 200);
@@ -155,6 +159,7 @@ async function journey(s: Sessions, db: PrismaClient, f: S16Fixture, ids: OwnedI
     const value = (await response.json()).data as Row;
     committedId = value.id;
     committedKey = route.request().headers()["idempotency-key"];
+    if (committedKey) ids.proposalKeys?.push(committedKey);
     ids.collaborations.push(value.id); // Register ownership before deliberately losing the response.
     await route.abort("failed");
   }, { times: 1 });
@@ -352,6 +357,8 @@ async function journey(s: Sessions, db: PrismaClient, f: S16Fixture, ids: OwnedI
   await captures(pages, artifactDir, "private-certificate");
   console.log(JSON.stringify({ gate: "s17-provenance", uiIntent: "expectedAcceptedProposalId",
     boundRevisions: 2, historicalScope: "database-dto-ui-verified", certificate: "bound-scope-private" }));
+  let cancellationDenied: { id: string; version: number } | undefined;
+  if (!core) {
   if (process.env.TERRAQO_CERTIFICATE_DISCLOSURE_V1 === "true") {
     phase("s17-certificate-dual-consent");
     const { verifyDisclosureJourney } = await import("./s17-disclosure-browser");
@@ -399,6 +406,8 @@ async function journey(s: Sessions, db: PrismaClient, f: S16Fixture, ids: OwnedI
     await expect(proposalPanel(page).getByText("Responsable: Responsable S13", { exact: true })).toBeVisible();
   }
   await captures(pages, artifactDir, "cancelled-history");
+  cancellationDenied = { id: cancellable.id, version: afterCancel.version };
+  }
 
   phase("anonymous-other-tenant-isolation-no-sharing-side-effects");
   for (const [context, suffix, expectedIds] of [
@@ -429,7 +438,7 @@ async function journey(s: Sessions, db: PrismaClient, f: S16Fixture, ids: OwnedI
       result: "Sin acceso", referenceRevisionIds: [f.solo.revision], expectedVersion: 2 }, status === 404 ? 403 : status);
     await post(context, origin, root + "/" + id + "/closures/submit", { expectedRevisionNo: 2 }, status === 404 ? 403 : status);
     await post(context, origin, "/api/v1/closures/" + first.id + "/decision", { action: "ACCEPT", expectedRevisionNo: 2 }, status);
-    await post(context, origin, root + "/" + cancellable.id + "/cancel", { reason: "Intento ajeno", expectedVersion: afterCancel.version }, status === 404 ? 403 : status);
+    if (cancellationDenied) await post(context, origin, root + "/" + cancellationDenied.id + "/cancel", { reason: "Intento ajeno", expectedVersion: cancellationDenied.version }, status === 404 ? 403 : status);
     const messages = await context.request.get("/api/terraqo/messages?peek=1&conversation=" + conversation, options);
     if (status === 401) assert.equal(messages.status(), 401);
     else { assert.equal(messages.status(), 200); const hub = (await messages.json()).data;
@@ -439,7 +448,7 @@ async function journey(s: Sessions, db: PrismaClient, f: S16Fixture, ids: OwnedI
   assert.deepEqual(runtimeErrors, [], "Browser runtime errors");
   return { artifactDir, browserWidths: [1440, 375, 320], controls: "backend-and-dedicated-pages",
     phaseComplete: false, uxPass: false, referenceSelection: "public-cv-exact-source-via-ui",
-    cancellation: "separate-synthetic-conversation-real-ui-post-get-replay", uploads: "none" };
+    cancellation: core ? "excluded" : "separate-synthetic-conversation-real-ui-post-get-replay", uploads: "none" };
 }
 
 export async function runS16Journey(input: { origin: string; target: "local" | "staging"; commit: string; blobRun: string }) {

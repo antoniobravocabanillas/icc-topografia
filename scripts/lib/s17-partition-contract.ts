@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { assertWorkspaceAdministrationTestTarget } from "./workspace-administration-test-target";
 
-export type S17Partition = "disclosure" | "cancellation";
+export type S17Partition = "disclosure" | "cancellation" | "core";
 export const S17_JOURNEY_MS = 12 * 60_000;
 export const S17_HOSTED_MS = 16 * 60_000;
 export const partitionWorkspace = (run: string) => "s17-partition-" + run;
@@ -11,7 +11,7 @@ export const partitionFlags = ["TERRAQO_DISCOVERY_NEEDS_V1", "TERRAQO_CONTEXTUAL
 /** No dotenv, fallback identity, old fixture ID, wildcard pilot or recovery mode. */
 export function assertS17Partition(env: Record<string, string | undefined>) {
   const partition = env.S17_ACCEPTANCE_PARTITION;
-  assert.ok(partition === "disclosure" || partition === "cancellation");
+  assert.ok(partition === "disclosure" || partition === "cancellation" || partition === "core");
   const origin = env.S16_ORIGIN;
   assert.ok(origin && new URL(origin).origin === origin);
   const target = assertWorkspaceAdministrationTestTarget(env, origin);
@@ -37,6 +37,7 @@ export function assertS17Partition(env: Record<string, string | undefined>) {
     assert.match(env.DEPLOY_ID || "", /^[a-f0-9]{24}$/);
     assert.match(env.S17_STAGING_DIAGNOSTIC_TARGET || "", /^[a-f0-9]{40}\/[a-f0-9]{24}$/);
   } else assert.ok(!env.S17_STAGING_DIAGNOSTIC_TARGET || env.S17_STAGING_DIAGNOSTIC_TARGET === "off");
+  if (target === "staging") assert.equal(env.S22_STAGING_CANDIDATE_SHA, env.COMMIT_REF);
   const [servedCommit, servedDeployId] = target === "staging"
     ? env.S17_STAGING_DIAGNOSTIC_TARGET!.split("/") : [commit, undefined];
   return { partition: partition as S17Partition, origin, target, run, workspace, commit, servedCommit, servedDeployId,

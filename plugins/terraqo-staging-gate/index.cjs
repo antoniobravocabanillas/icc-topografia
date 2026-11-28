@@ -66,17 +66,20 @@ async function run(stage, { utils }) {
   const codes = [...new Set(diagnostics.match(/\b(?:ERR_ASSERTION|TimeoutError|P\d{4}|SOURCE_REVOKED|PROVIDER_UNAVAILABLE)\b/g) || [])].slice(0, 6);
   const receipt = partitionReceipts[0];
   const partitionReceiptValid = !s17Partition || (stage === "prepare" && partitionReceipts.length === 1 &&
+    ["disclosure", "cancellation", "core"].includes(receipt.partition) &&
+    (receipt.partition !== "core" || (receipt.media?.cleanup === "operator-owned" &&
+      `${receipt.media.store}/${receipt.media.key}/${receipt.media.sha256}` === process.env.S17_CORE_MEDIA_CONFIRM)) &&
     receipt.partition === process.env.S17_ACCEPTANCE_PARTITION && receipt.run === process.env.S17_PARTITION_RUN &&
     receipt.target === "staging" && receipt.buildCommit === process.env.COMMIT_REF && receipt.buildDeployId === process.env.DEPLOY_ID &&
     `${receipt.servedCommit}/${receipt.servedDeployId}` === process.env.S17_STAGING_DIAGNOSTIC_TARGET &&
     receipt.workspace === process.env.S17_EXCLUSIVE_FIXTURE_WORKSPACE && receipt.fullFlowEquivalent === false &&
-    receipt.fixture === "fresh-seeded-accepted-provenance" && receipt.cleanup === "independent-readback" &&
+    receipt.fixture === (receipt.partition === "core" ? "fresh-prerequisites-real-proposal-closure" : "fresh-seeded-accepted-provenance") && receipt.cleanup === "independent-readback" &&
     Number.isSafeInteger(receipt.elapsedMs) && receipt.elapsedMs >= 0 && receipt.elapsedMs < 960_000);
   if (result.status !== 0 || !partitionReceiptValid) {
     const fail = stage === "verify" ? utils.build.failPlugin : utils.build.failBuild;
     fail(`Staging ${stage} failed; production release remains blocked. ${JSON.stringify({ locations, codes, attentionSteps: attentionSteps.slice(-12) })}`);
   } else if (s17Partition && stage === "prepare") {
-    utils.build.cancelBuild("S17 bounded partition completed and cleaned; seeded follow-up only, not full-flow equivalence; existing deploy remains active.");
+    utils.build.cancelBuild("S17 bounded partition completed and cleaned; bounded coverage only, not full-flow equivalence; existing deploy remains active.");
   } else if (s22 && stage === "prepare" && process.env.S20_OWNED_RECOVERY && process.env.S20_OWNED_RECOVERY !== "off") {
     utils.build.cancelBuild("S20 owned recovery completed; the existing deploy remains active.");
   } else if (s22 && stage === "prepare" && process.env.S20_STAGING_DIAGNOSTIC_TARGET && process.env.S20_STAGING_DIAGNOSTIC_TARGET !== "off") {

@@ -18,12 +18,12 @@ function safeProgress(line) {
   if (GATES.has(entry.gate) || entry.gate === "s17-partition") {
     safe.gate = entry.gate;
     if (entry.gate === "s17-partition") {
-      if (["disclosure", "cancellation"].includes(entry.partition)) safe.partition = entry.partition;
+      if (["disclosure", "cancellation", "core"].includes(entry.partition)) safe.partition = entry.partition;
       if (/^[a-f0-9-]{36}$/.test(entry.run || "")) safe.run = entry.run;
       for (const key of ["servedCommit", "buildCommit"]) if (/^[a-f0-9]{40}$/.test(entry[key] || "")) safe[key] = entry[key];
       for (const key of ["servedDeployId", "buildDeployId"]) if (/^[a-f0-9]{24}$/.test(entry[key] || "")) safe[key] = entry[key];
       if (["staging", "local"].includes(entry.target)) safe.target = entry.target;
-      if (entry.fixture === "fresh-seeded-accepted-provenance") safe.fixture = entry.fixture;
+      if (["fresh-seeded-accepted-provenance", "fresh-prerequisites-real-proposal-closure"].includes(entry.fixture)) safe.fixture = entry.fixture;
       if (entry.fullFlowEquivalent === false) safe.fullFlowEquivalent = false;
       if (entry.cleanup === "independent-readback") safe.cleanup = entry.cleanup;
       if (Number.isSafeInteger(entry.elapsedMs) && entry.elapsedMs >= 0) safe.elapsedMs = entry.elapsedMs;

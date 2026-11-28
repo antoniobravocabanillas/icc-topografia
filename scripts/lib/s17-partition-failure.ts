@@ -7,7 +7,7 @@ export function partitionFailureMetadata(error: unknown, budgetExceeded = false)
     code: budgetExceeded ? 'JOURNEY_BUDGET' : code,
   };
   if (typeof e?.stack === 'string') {
-    const match = e.stack.match(/(?:s17-partition-(?:fixture|cleanup|browser)|s17-disclosure-browser|verify-s17-partition)\.ts:\d+:\d+/);
+    const match = e.stack.match(/(?:s17-(?:core|partition)-(?:fixture|cleanup|browser)|s17-disclosure-browser|verify-s17-(?:partition|core)|s16-collaboration-browser)\.ts:\d+:\d+/);
     if (match) result.location = match[0];
   }
   if (typeof e?.actual === 'number' && Number.isSafeInteger(e.actual)) result.actual = e.actual;

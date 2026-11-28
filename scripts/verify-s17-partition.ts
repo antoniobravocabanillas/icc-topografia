@@ -21,6 +21,10 @@ import { workspaceAdministrationStagingSite } from "./lib/workspace-administrati
  */
 export async function verifyS17Partition() {
   const input = assertS17Partition(process.env), started = Date.now();
+  if (input.partition === "core") {
+    const { verifyS17Core } = await import("./verify-s17-core");
+    return verifyS17Core();
+  }
   const step = (phase: string) => console.log(JSON.stringify({ gate: "s17-partition", partition: input.partition, phase, run: input.run }));
   const candidate = async () => {
     if (input.target !== "staging") return;

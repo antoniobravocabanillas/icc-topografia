@@ -57,6 +57,36 @@ export async function guardPartitionGraph(tx: Tx, f: S17PartitionFixture) {
   // Lock every newly discovered dependent too, before scanning all inbound AND outbound FKs.
   for (const name of ["TerraqoCertificateDisclosure", "TerraqoCertificateDisclosureEvent", "ActivityLog"])
     await tx.$queryRawUnsafe(`SELECT id FROM ${table(name)} WHERE id=ANY($1::text[]) FOR UPDATE`, graph[name]);
+  await assertBilateralPartitionFKs(tx, graph);
+  await assertPartitionLogicalReferences(tx, f, graph);
+  const tokens = await tx.verificationToken.findMany({ where: { identifier: { in: graph.User.map(id => `web-cv-session:${id}`) } } });
+  assert.ok(tokens.length <= 1); // Only the seeded professional profile can issue one real sign-in grant.
+  for (const token of tokens) assert.equal(token.identifier, `web-cv-session:${f.author}`);
+  return { graph, tokens };
+}
+
+export async function assertPartitionLogicalReferences(tx: Tx, f: S17PartitionFixture, graph: PartitionGraph) {
+  const allIds = Object.values(graph).flat();
+  assert.equal(await tx.terraqoConversationContext.count({ where: { referenceId: { in: allIds } } }), 0,
+    "Unexpected logical context reference");
+  assert.equal(await tx.terraqoUsageBucket.count({ where: { ownerKey: { in: [f.owner, f.author, f.otherOwner].map(id => `user:${id}`)
+    .concat([f.workspace, f.otherWorkspace].map(id => `workspace:${id}`)) } } }), 0, "Unreviewed usage; never erase it");
+}
+
+export async function deletePartitionGraph(tx: Tx, graph: PartitionGraph) {
+  const order = ["TerraqoCertificateDisclosureEvent", "TerraqoCertificateDisclosure", "TerraqoCollaborationCertificate",
+    "TerraqoClosureRevision", "TerraqoCollaborationClosure", "TerraqoCollaborationAcceptance", "TerraqoCollaborationProposal",
+    "TerraqoCollaboration", "TerraqoConversationParticipant", "TerraqoConversation", "ActivityLog",
+    "TerraqoProfessionalProfile", "TerraqoWorkspaceModule", "TerraqoWorkspaceMember", "TerraqoWorkspace", "User"];
+  for (const name of order) {
+    if (name === "TerraqoClosureRevision") await tx.terraqoCollaborationClosure.updateMany({
+      where: { id: { in: graph.TerraqoCollaborationClosure ?? [] } }, data: { currentRevisionId: null } });
+    if (graph[name]?.length) await tx.$executeRawUnsafe(`DELETE FROM ${table(name)} WHERE id=ANY($1::text[])`, graph[name]);
+  }
+}
+
+/** Shared catalog-driven check: one parameterized batch, both directions, no ownership inference. */
+export async function assertBilateralPartitionFKs(tx: Tx, graph: PartitionGraph) {
   const edges = await tx.$queryRaw<Array<{ sourceSchema: string; source: string; targetSchema: string; target: string; columns: { source: string; target: string }[] }>>`
     SELECT sn.nspname AS "sourceSchema", s.relname AS source, tn.nspname AS "targetSchema", t.relname AS target,
       json_agg(json_build_object('source',sa.attname,'target',ta.attname) ORDER BY k.ord) AS columns
@@ -95,30 +125,5 @@ export async function guardPartitionGraph(tx: Tx, f: S17PartitionFixture) {
       assert.ok(typeof row.sourceId === "string" && typeof row.targetId === "string" &&
         sourceIds?.includes(row.sourceId) && targetIds?.includes(row.targetId), "External FK/dependent row; cleanup refused");
     }
-  }
-  await assertPartitionLogicalReferences(tx, f, graph);
-  const tokens = await tx.verificationToken.findMany({ where: { identifier: { in: graph.User.map(id => `web-cv-session:${id}`) } } });
-  assert.ok(tokens.length <= 1); // Only the seeded professional profile can issue one real sign-in grant.
-  for (const token of tokens) assert.equal(token.identifier, `web-cv-session:${f.author}`);
-  return { graph, tokens };
-}
-
-export async function assertPartitionLogicalReferences(tx: Tx, f: S17PartitionFixture, graph: PartitionGraph) {
-  const allIds = Object.values(graph).flat();
-  assert.equal(await tx.terraqoConversationContext.count({ where: { referenceId: { in: allIds } } }), 0,
-    "Unexpected logical context reference");
-  assert.equal(await tx.terraqoUsageBucket.count({ where: { ownerKey: { in: [f.owner, f.author, f.otherOwner].map(id => `user:${id}`)
-    .concat([f.workspace, f.otherWorkspace].map(id => `workspace:${id}`)) } } }), 0, "Unreviewed usage; never erase it");
-}
-
-export async function deletePartitionGraph(tx: Tx, graph: PartitionGraph) {
-  const order = ["TerraqoCertificateDisclosureEvent", "TerraqoCertificateDisclosure", "TerraqoCollaborationCertificate",
-    "TerraqoClosureRevision", "TerraqoCollaborationClosure", "TerraqoCollaborationAcceptance", "TerraqoCollaborationProposal",
-    "TerraqoCollaboration", "TerraqoConversationParticipant", "TerraqoConversation", "ActivityLog",
-    "TerraqoProfessionalProfile", "TerraqoWorkspaceModule", "TerraqoWorkspaceMember", "TerraqoWorkspace", "User"];
-  for (const name of order) {
-    if (name === "TerraqoClosureRevision") await tx.terraqoCollaborationClosure.updateMany({
-      where: { id: { in: graph.TerraqoCollaborationClosure ?? [] } }, data: { currentRevisionId: null } });
-    if (graph[name]?.length) await tx.$executeRawUnsafe(`DELETE FROM ${table(name)} WHERE id=ANY($1::text[])`, graph[name]);
   }
 }
