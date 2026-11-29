@@ -17,6 +17,18 @@ function safeProgress(line) {
   const safe = {};
   if (entry.gate === "s20-partial-upload" && /^[a-f0-9-]{36}$/.test(entry.run || "")) {
     safe.gate = entry.gate; safe.run = entry.run;
+    if (entry.failure && ["journey", "drain", "close", "cleanup", "disconnect", "receipt"].includes(entry.failure.stage)) {
+      safe.failedPhase = entry.failure.stage;
+      if (["preflight", "fixture", "login", "partial-upload", "reload-pending", "retry", "durability", "replay", "reload-complete", "close", "cleanup", "disconnect", "receipt"].includes(entry.failure.phase)) safe.phase = entry.failure.phase;
+      if (["assertion", "timeout", "error", "unknown"].includes(entry.failure.kind)) safe.code = entry.failure.kind;
+      const site = entry.failure.site;
+      if (["test-s20-partial-upload-browser.ts", "test-s20-write-barrier.ts", "s20-write-barrier.ts"].includes(site?.file) && Number.isSafeInteger(site.line) && Number.isSafeInteger(site.column)) safe.location = `${site.file}:${site.line}:${site.column}`;
+      if (typeof entry.barrier?.uncertain === "boolean") safe.uncertain = entry.barrier.uncertain;
+      const categories = ["api-login", "api-replay", "api-auth", "api-create", "api-evidence", "api-other", "rsc-unknown", "page-other", "unspecified"];
+      if (entry.barrier?.pending) safe.pendingCategories = Object.keys(entry.barrier.pending).filter(key => categories.includes(key));
+      if (Array.isArray(entry.barrier?.events)) safe.writeEvents = entry.barrier.events.slice(-20).filter(event => categories.includes(event.category) && ["begin", "response-success", "response-other", "finished", "failed"].includes(event.event))
+        .map(event => ({ category: event.category, event: event.event }));
+    }
     if (["intent", "owned-storage"].includes(entry.phase)) safe.phase = entry.phase;
     if (entry.phase === "owned-storage") {
       for (const key of ["graphDigest", "draftKey"]) if (/^[a-f0-9]{64}$/.test(entry[key] || "")) safe[key] = entry[key];
