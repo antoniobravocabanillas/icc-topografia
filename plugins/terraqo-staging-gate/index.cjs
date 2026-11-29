@@ -83,14 +83,14 @@ async function run(stage, { utils }) {
   const draftValid = !draftMode || (stage === "prepare" && draftReceipts.length === 1 &&
     draftReceipt.run === process.env.S20_DRAFT_RUN &&
     `${draftReceipt.commit}/${draftReceipt.deployId}` === process.env.S20_DRAFT_DIAGNOSTIC_TARGET &&
-    draftReceipt.cleanup === "independent-readback-and-blob-absence");
+    draftReceipt.cleanup === "independent-readback-operator-owned-tombstone");
   if (result.status !== 0 || !partitionReceiptValid || !draftValid) {
     const fail = stage === "verify" ? utils.build.failPlugin : utils.build.failBuild;
     fail(`Staging ${stage} failed; production release remains blocked. ${JSON.stringify({ locations, codes, attentionSteps: attentionSteps.slice(-12) })}`);
   } else if (draftMode) {
     console.log(JSON.stringify({ gate: "s20-drafts", passed: true, run: draftReceipt.run,
       commit: draftReceipt.commit, deployId: draftReceipt.deployId, cleanup: draftReceipt.cleanup }));
-    utils.build.cancelBuild("S20 draft conflict diagnostic passed and cleaned; existing deployment remains active.");
+    utils.build.cancelBuild("S20 draft journey and DB cleanup passed; operator-owned tombstone cleanup required; existing deployment remains active.");
   } else if (s17Partition && stage === "prepare") {
     utils.build.cancelBuild("S17 bounded partition completed and cleaned; bounded coverage only, not full-flow equivalence; existing deploy remains active.");
   } else if (s22 && stage === "prepare" && process.env.S20_OWNED_RECOVERY && process.env.S20_OWNED_RECOVERY !== "off") {
