@@ -44,12 +44,14 @@ async function run(stage, { utils }) {
   const diagnostics = `${result.stdout || ""}\n${result.stderr || ""}`;
   const partitionReceipts = [];
   const draftReceipts = [];
+  const uploadReceipts = [];
   const attentionSteps = [];
   for (const line of diagnostics.split(/\r?\n/)) {
     try {
       const entry = JSON.parse(line);
       if (entry.gate === "s17-partition" && entry.passed === true) partitionReceipts.push(entry);
       if (entry.gate === "s20-drafts" && entry.passed === true) draftReceipts.push(entry);
+      if (entry.gate === "s20-partial-upload" && entry.passed === true) uploadReceipts.push(entry);
       const phase = entry.phase || entry.failedPhase;
       if (["s06", "s07", "s08", "s09", "s10", "s11", "s12", "s13", "s14", "s15", "s16-s17-draft", "s18-preflight", "s18-hosted"].includes(entry.gate) && /^[a-z0-9-]{1,60}$/.test(phase || "")) {
         attentionSteps.push(entry.gate + ":" + phase);
@@ -65,7 +67,7 @@ async function run(stage, { utils }) {
       }
     } catch { /* Never emit raw error text, credentials or customer content. */ }
   }
-  const locations = [...new Set(diagnostics.match(/(?:s24-acceptance|s24-readers|s24-cleanup|hosted-public-work-case|test-platform-staging-[a-z0-9-]+|run-platform-staging-cloud|platform-staging-cloud|workspace-administration-test-target|run-workspace-administration-staging|test-workspace-administration-authenticated|verify-s16-collaboration|s16-[a-z-]+|verify-s15-conversation|s15-[a-z-]+|verify-s14-evaluation|s14-[a-z-]+|verify-s13-discovery|s13-[a-z-]+|verify-s12-need|s12-[a-z-]+|verify-s11-record|s11-[a-z-]+|verify-s10-archive|s10-[a-z-]+|verify-s09-visitor|s09-[a-z-]+|verify-s08-review|s08-[a-z-]+|verify-s07-endorsement|s07-[a-z-]+|verify-s06-sharing|s06-[a-z-]+)\.ts:\d+:\d+/g) || [])].slice(0, 6);
+  const locations = [...new Set(diagnostics.match(/(?:s24-acceptance|s24-readers|s24-cleanup|hosted-public-work-case|test-platform-staging-[a-z0-9-]+|run-platform-staging-cloud|platform-staging-cloud|verify-s20-partial-upload-staging|test-s20-partial-upload-browser|s20-partial-upload-cleanup|workspace-administration-test-target|run-workspace-administration-staging|test-workspace-administration-authenticated|verify-s16-collaboration|s16-[a-z-]+|verify-s15-conversation|s15-[a-z-]+|verify-s14-evaluation|s14-[a-z-]+|verify-s13-discovery|s13-[a-z-]+|verify-s12-need|s12-[a-z-]+|verify-s11-record|s11-[a-z-]+|verify-s10-archive|s10-[a-z-]+|verify-s09-visitor|s09-[a-z-]+|verify-s08-review|s08-[a-z-]+|verify-s07-endorsement|s07-[a-z-]+|verify-s06-sharing|s06-[a-z-]+)\.ts:\d+:\d+/g) || [])].slice(0, 6);
   const codes = [...new Set(diagnostics.match(/\b(?:ERR_ASSERTION|TimeoutError|P\d{4}|SOURCE_REVOKED|PROVIDER_UNAVAILABLE)\b/g) || [])].slice(0, 6);
   const receipt = partitionReceipts[0];
   const partitionReceiptValid = !s17Partition || (stage === "prepare" && partitionReceipts.length === 1 &&
@@ -84,9 +86,20 @@ async function run(stage, { utils }) {
     draftReceipt.run === process.env.S20_DRAFT_RUN &&
     `${draftReceipt.commit}/${draftReceipt.deployId}` === process.env.S20_DRAFT_DIAGNOSTIC_TARGET &&
     draftReceipt.cleanup === "independent-readback-operator-owned-tombstone");
-  if (result.status !== 0 || !partitionReceiptValid || !draftValid) {
+  const uploadMode = !!process.env.S20_UPLOAD_DIAGNOSTIC_TARGET && process.env.S20_UPLOAD_DIAGNOSTIC_TARGET !== "off";
+  const uploadReceipt = uploadReceipts[0];
+  const uploadValid = !uploadMode || (stage === "prepare" && uploadReceipts.length === 1 &&
+    uploadReceipt.run === process.env.S20_UPLOAD_RUN &&
+    `${uploadReceipt.commit}/${uploadReceipt.deployId}` === process.env.S20_UPLOAD_DIAGNOSTIC_TARGET &&
+    uploadReceipt.fault === "browser-before-second-dispatch" &&
+    uploadReceipt.cleanup === "independent-readback-operator-owned-blobs");
+  if (result.status !== 0 || !partitionReceiptValid || !draftValid || !uploadValid || (uploadMode && draftMode)) {
     const fail = stage === "verify" ? utils.build.failPlugin : utils.build.failBuild;
     fail(`Staging ${stage} failed; production release remains blocked. ${JSON.stringify({ locations, codes, attentionSteps: attentionSteps.slice(-12) })}`);
+  } else if (uploadMode) {
+    console.log(JSON.stringify({ gate: "s20-partial-upload", passed: true, run: uploadReceipt.run,
+      commit: uploadReceipt.commit, deployId: uploadReceipt.deployId, fault: uploadReceipt.fault, cleanup: uploadReceipt.cleanup }));
+    utils.build.cancelBuild("S20 partial upload and DB cleanup passed; operator-owned blob cleanup required; existing deployment remains active.");
   } else if (draftMode) {
     console.log(JSON.stringify({ gate: "s20-drafts", passed: true, run: draftReceipt.run,
       commit: draftReceipt.commit, deployId: draftReceipt.deployId, cleanup: draftReceipt.cleanup }));

@@ -15,6 +15,23 @@ function safeProgress(line) {
   try { entry = JSON.parse(line); } catch { return null; }
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
   const safe = {};
+  if (entry.gate === "s20-partial-upload" && /^[a-f0-9-]{36}$/.test(entry.run || "")) {
+    safe.gate = entry.gate; safe.run = entry.run;
+    if (["intent", "owned-storage"].includes(entry.phase)) safe.phase = entry.phase;
+    if (entry.phase === "owned-storage") {
+      for (const key of ["graphDigest", "draftKey"]) if (/^[a-f0-9]{64}$/.test(entry[key] || "")) safe[key] = entry[key];
+      if (Array.isArray(entry.media) && entry.media.length <= 2) {
+        safe.media = entry.media.map(item => {
+          const value = {};
+          for (const key of ["id", "worklogId"]) if (/^[A-Za-z0-9_-]{1,100}$/.test(item?.[key] || "")) value[key] = item[key];
+          for (const key of ["sourceSha256", "storedSha256"]) if (/^[a-f0-9]{64}$/.test(item?.[key] || "")) value[key] = item[key];
+          if (/^worklog-evidence\/[A-Za-z0-9_-]{1,100}\/[A-Za-z0-9_.-]{1,150}$/.test(item?.storageKey || "")) value.storageKey = item.storageKey;
+          if (Number.isSafeInteger(item?.size) && item.size > 0 && item.size <= 20_000_000) value.size = item.size;
+          return value;
+        });
+      }
+    }
+  }
   if (GATES.has(entry.gate) || entry.gate === "s17-partition") {
     safe.gate = entry.gate;
     if (entry.gate === "s17-partition") {
