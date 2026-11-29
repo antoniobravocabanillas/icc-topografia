@@ -9,6 +9,7 @@ import { verifyHostedWorklogClips } from "./verify-hosted-worklog-clips";
 import { verifyWorklogDraftConflict } from "./verify-worklog-draft-conflict";
 import { verifyWorkspaceAdministration } from "./test-workspace-administration-authenticated";
 import { verifyHostedPublication } from "./lib/hosted-public-acceptance";
+import { admitS20Recovery } from "./lib/s20-recovery-dispatch";
 
 const origin = "https://terraqo-platform-staging.netlify.app";
 let step = "environment";
@@ -73,6 +74,12 @@ async function main() {
         return;
       }
       const recoveryDiagnostic = process.env.S20_STAGING_DIAGNOSTIC_TARGET;
+      if (process.env.S20_UPLOAD_RECOVERY && process.env.S20_UPLOAD_RECOVERY !== "off") {
+        step = "s20-partial-upload-recovery";
+        const { recoverS20PartialUploadStaging } = await import("./recover-s20-partial-upload-staging");
+        await recoverS20PartialUploadStaging();
+        return;
+      }
       if (process.env.S20_UPLOAD_DIAGNOSTIC_TARGET && process.env.S20_UPLOAD_DIAGNOSTIC_TARGET !== "off") {
         step = "s20-partial-upload";
         const { verifyS20PartialUploadStaging } = await import("./verify-s20-partial-upload-staging");
@@ -280,9 +287,9 @@ async function main() {
     console.log(`PASS S22 staging: commit=${commit}; deploy=${marker.deployId}; exact fixtures removed.`);
   } finally { await db.$disconnect(); }
 }
-main().catch(error => {
+admitS20Recovery(process.env, main).catch(error => {
   // Assertions may contain tokens/URLs. Log only structural diagnostics.
-  const location = typeof error?.stack === "string" ? error.stack.match(/(?:verify-s20-partial-upload-staging|test-s20-partial-upload-browser|s20-partial-upload-cleanup|workspace-administration-test-target|run-workspace-administration-staging|verify-worklog-draft-conflict|verify-s22-evaluator-browser|verify-hosted-worklog-clips|verify-s14-evaluation|s14-[a-z-]+|verify-s13-discovery|s13-[a-z-]+|verify-s12-need|s12-[a-z-]+|verify-s11-record|s11-[a-z-]+|verify-s10-archive|s10-[a-z-]+|verify-s09-visitor|s09-[a-z-]+|verify-s08-review|s08-[a-z-]+|verify-s07-endorsement|s07-[a-z-]+|verify-s06-sharing|s06-[a-z-]+)\.ts:\d+:\d+/)?.[0] : undefined;
+  const location = typeof error?.stack === "string" ? error.stack.match(/(?:recover-s20-partial-upload-staging|verify-s20-partial-upload-staging|test-s20-partial-upload-browser|s20-partial-upload-cleanup|workspace-administration-test-target|run-workspace-administration-staging|verify-worklog-draft-conflict|verify-s22-evaluator-browser|verify-hosted-worklog-clips|verify-s14-evaluation|s14-[a-z-]+|verify-s13-discovery|s13-[a-z-]+|verify-s12-need|s12-[a-z-]+|verify-s11-record|s11-[a-z-]+|verify-s10-archive|s10-[a-z-]+|verify-s09-visitor|s09-[a-z-]+|verify-s08-review|s08-[a-z-]+|verify-s07-endorsement|s07-[a-z-]+|verify-s06-sharing|s06-[a-z-]+)\.ts:\d+:\d+/)?.[0] : undefined;
   const code = error?.code ?? error?.errorCode;
   const errorType = /^[A-Za-z][A-Za-z0-9]{0,59}$/.test(error?.name || "") ? error.name : "UnknownError";
   const message = typeof error?.message === "string" ? error.message : "";

@@ -6,6 +6,24 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { runWithSafeProgress } = require('./safe-progress.cjs');
 
+test('failed-run recovery never becomes acceptance or publication', async () => {
+  const env={SITE_ID:'6b8c43fb-6083-450a-9b85-46a820fb6358',PLATFORM_STAGING_CLOUD_PHASE:'workspace-administration',
+    S20_UPLOAD_RECOVERY:'3f2b357d-f0ae-403d-a98f-0d2c6a580cae'};
+  const receipt={gate:'s20-upload-recovery',run:env.S20_UPLOAD_RECOVERY,passed:true,acceptancePassed:false,cleanup:'independent-readback-operator-owned-blobs'};
+  for(const values of [[receipt],[],[receipt,receipt],[{...receipt,acceptancePassed:true}],[{...receipt,run:'another'}]]){
+    const calls=[];
+    const context={module:{exports:{}},console:{log:()=>{}},process:{env,execPath:process.execPath,cwd:()=>__dirname},require:name=>{
+      if(name==='node:child_process')return{spawnSync:()=>({status:0})};
+      if(name==='./production-environment.cjs')return{assertProductionEnvironment:()=>{}};
+      if(name==='./safe-progress.cjs')return{runWithSafeProgress:async()=>({status:0,stdout:values.map(JSON.stringify).join('\n'),stderr:''})};
+      return require(name);
+    }};
+    vm.runInNewContext(readFileSync(join(__dirname,'index.cjs'),'utf8'),context);
+    await context.module.exports.onPreBuild({utils:{build:{failBuild:()=>calls.push('fail'),cancelBuild:()=>calls.push('cancel')}}});
+    assert.deepEqual(calls,[values.length===1&&values[0]===receipt?'cancel':'fail']);
+  }
+});
+
 test('storage handoff projects bounded synthetic identifiers and hashes only', async () => {
   const input = { gate: 's20-partial-upload', phase: 'owned-storage', run: '11111111-1111-4111-8111-111111111111',
     draftKey: 'd'.repeat(64), graphDigest: 'e'.repeat(64), token: 'PRIVATE',
