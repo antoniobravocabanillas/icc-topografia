@@ -73,6 +73,12 @@ async function main() {
         return;
       }
       const recoveryDiagnostic = process.env.S20_STAGING_DIAGNOSTIC_TARGET;
+      if (process.env.S20_DRAFT_DIAGNOSTIC_TARGET && process.env.S20_DRAFT_DIAGNOSTIC_TARGET !== "off") {
+        step = "s20-draft-conflict";
+        const { verifyS20DraftsStaging } = await import("./verify-s20-drafts-staging");
+        await verifyS20DraftsStaging();
+        return;
+      }
       if (recoveryDiagnostic && recoveryDiagnostic !== "off") {
         assert.match(recoveryDiagnostic, /^[a-f0-9]{40}\/[a-f0-9]{24}$/);
         assert.equal(process.env.S16_COLLABORATION_GATE, "synthetic-only");

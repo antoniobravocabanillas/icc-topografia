@@ -9,10 +9,10 @@ import type { AccountDraft } from "../lib/terraqo/worklog-account-draft";
 const endpoint = "/api/terraqo/worklog/draft";
 
 // Standalone or callable from the destination-checked staging suite. Each call owns its users and blob.
-export async function verifyWorklogDraftConflict(origin: string) {
+export async function verifyWorklogDraftConflict(origin: string, hosted?: { run: string; cleanup: (db: PrismaClient, owned: string[]) => Promise<void> }) {
   assertWorkspaceAdministrationTestTarget(process.env, origin);
   const db = new PrismaClient({ datasourceUrl: process.env.DATABASE_URL });
-  const run = randomUUID();
+  const run = hosted?.run ?? randomUUID();
   const profile = "draft-owner-" + run;
   const password = randomBytes(24).toString("base64url");
   const owned: string[] = [];
@@ -178,6 +178,8 @@ export async function verifyWorklogDraftConflict(origin: string) {
         await browser?.close();
       } finally {
         try {
+          if (hosted) await hosted.cleanup(db, owned);
+          else {
           const grants = { identifier: { in: owned.map((id) => "web-cv-session:" + id) } };
           await db.$transaction([
             db.verificationToken.deleteMany({ where: grants }),
@@ -186,6 +188,7 @@ export async function verifyWorklogDraftConflict(origin: string) {
           assert.equal(await db.verificationToken.count({ where: grants }), 0);
           assert.equal(await db.terraqoProfessionalProfile.count({ where: { id: { in: owned } } }), 0);
           assert.equal(await db.user.count({ where: { id: { in: owned } } }), 0);
+          }
         } finally {
           await db.$disconnect();
         }

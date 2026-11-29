@@ -43,11 +43,13 @@ async function run(stage, { utils }) {
   // The helper emits allowlisted progress while the runner is still active.
   const diagnostics = `${result.stdout || ""}\n${result.stderr || ""}`;
   const partitionReceipts = [];
+  const draftReceipts = [];
   const attentionSteps = [];
   for (const line of diagnostics.split(/\r?\n/)) {
     try {
       const entry = JSON.parse(line);
       if (entry.gate === "s17-partition" && entry.passed === true) partitionReceipts.push(entry);
+      if (entry.gate === "s20-drafts" && entry.passed === true) draftReceipts.push(entry);
       const phase = entry.phase || entry.failedPhase;
       if (["s06", "s07", "s08", "s09", "s10", "s11", "s12", "s13", "s14", "s15", "s16-s17-draft", "s18-preflight", "s18-hosted"].includes(entry.gate) && /^[a-z0-9-]{1,60}$/.test(phase || "")) {
         attentionSteps.push(entry.gate + ":" + phase);
@@ -76,9 +78,19 @@ async function run(stage, { utils }) {
     receipt.workspace === process.env.S17_EXCLUSIVE_FIXTURE_WORKSPACE && receipt.fullFlowEquivalent === false &&
     receipt.fixture === (receipt.partition === "core" ? "fresh-prerequisites-real-proposal-closure" : "fresh-seeded-accepted-provenance") && receipt.cleanup === "independent-readback" &&
     Number.isSafeInteger(receipt.elapsedMs) && receipt.elapsedMs >= 0 && receipt.elapsedMs < partitionBudget);
-  if (result.status !== 0 || !partitionReceiptValid) {
+  const draftMode = !!process.env.S20_DRAFT_DIAGNOSTIC_TARGET && process.env.S20_DRAFT_DIAGNOSTIC_TARGET !== "off";
+  const draftReceipt = draftReceipts[0];
+  const draftValid = !draftMode || (stage === "prepare" && draftReceipts.length === 1 &&
+    draftReceipt.run === process.env.S20_DRAFT_RUN &&
+    `${draftReceipt.commit}/${draftReceipt.deployId}` === process.env.S20_DRAFT_DIAGNOSTIC_TARGET &&
+    draftReceipt.cleanup === "independent-readback-and-blob-absence");
+  if (result.status !== 0 || !partitionReceiptValid || !draftValid) {
     const fail = stage === "verify" ? utils.build.failPlugin : utils.build.failBuild;
     fail(`Staging ${stage} failed; production release remains blocked. ${JSON.stringify({ locations, codes, attentionSteps: attentionSteps.slice(-12) })}`);
+  } else if (draftMode) {
+    console.log(JSON.stringify({ gate: "s20-drafts", passed: true, run: draftReceipt.run,
+      commit: draftReceipt.commit, deployId: draftReceipt.deployId, cleanup: draftReceipt.cleanup }));
+    utils.build.cancelBuild("S20 draft conflict diagnostic passed and cleaned; existing deployment remains active.");
   } else if (s17Partition && stage === "prepare") {
     utils.build.cancelBuild("S17 bounded partition completed and cleaned; bounded coverage only, not full-flow equivalence; existing deploy remains active.");
   } else if (s22 && stage === "prepare" && process.env.S20_OWNED_RECOVERY && process.env.S20_OWNED_RECOVERY !== "off") {
