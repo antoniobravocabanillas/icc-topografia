@@ -91,7 +91,7 @@ export async function checkPublicSelection(read: ReadAs, slug: string, selection
   }
 }
 
-export async function checkGrantBoundary(db: PrismaClient, read: ReadAs, selection: S24Selection, issuer: string, recipient: string, workspaceId: string) {
+export async function checkGrantBoundary(db: PrismaClient, read: ReadAs, selection: S24Selection, issuer: string, recipient: string, workspaceId: string, revokeInUi?: (grantId: string) => Promise<void>) {
   const grant = await db.terraqoAccessGrant.create({ data: {
     collectionId: selection.collection.id, subjectUserId: recipient, issuedById: issuer, scopes: ["VIEW_COLLECTION"],
     expiresAt: new Date(Date.now() + 3600000), operationKey: randomUUID(), operationFingerprint: randomUUID(),
@@ -107,9 +107,20 @@ export async function checkGrantBoundary(db: PrismaClient, read: ReadAs, selecti
   assert.equal((await read("reviewer", root)).status, 200);
   const { checkGrantDossier } = await import("./s24-readers");
   const checkExpiredDossier = await checkGrantDossier({ userId: recipient, workspaceId }, selection, grant.id);
-  await db.terraqoAccessGrant.update({ where: { id: grant.id }, data: { expiresAt: new Date(Date.now() - 60000) } });
+  if (revokeInUi) {
+    await revokeInUi(grant.id);
+    const current = await db.terraqoAccessGrant.findUniqueOrThrow({ where: { id: grant.id } });
+    assert.equal(current.lifecycle, "REVOKED");
+    assert.ok(current.revokedAt && current.expiresAt && grant.expiresAt);
+    assert.equal(current.expiresAt.getTime(), grant.expiresAt.getTime());
+    assert.ok(Date.now() < current.expiresAt.getTime());
+  } else {
+    // The independent local expiration scenario retains its original clock transition.
+    await db.terraqoAccessGrant.update({ where: { id: grant.id }, data: { expiresAt: new Date(Date.now() - 60000) } });
+  }
   assert.equal((await read("reviewer", root)).status, 404);
   await checkExpiredDossier();
   for (const { selected } of selection.records)
     assert.equal((await read("reviewer", `${root}/media/${selected.id}`)).status, 404);
+  if (revokeInUi) assert.ok(grant.expiresAt && Date.now() < grant.expiresAt.getTime());
 }

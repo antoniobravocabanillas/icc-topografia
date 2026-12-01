@@ -234,7 +234,21 @@ async function main() {
     await prisma.terraqoWorklogEntry.update({ where: { id: worklogIds[0]! }, data: { locationLabel: "Cambio posterior" } });
     await checkPublicSelection(read, slug, selection);
     await checkReviewMedia(read, review.id, selection);
-    await checkGrantBoundary(prisma, read, selection, owner.id, reviewer.id, workspaceA.id);
+    await checkGrantBoundary(prisma, read, selection, owner.id, reviewer.id, workspaceA.id, async grantId => {
+      const access = await ownerContext.newPage();
+      try {
+        await access.goto(new URL("/portal/accesos", origin).href);
+        const item = access.getByRole("article", { name: selection.collection.title, exact: true });
+        await item.getByRole("button", { name: "Revocar acceso", exact: true }).click();
+        const decision = access.waitForResponse(response =>
+          response.url() === new URL(`/api/v1/share-collections/${selection.collection.id}/grants`, origin).href &&
+          response.request().method() === "DELETE" && response.request().postDataJSON()?.grantId === grantId);
+        await item.getByRole("button", { name: "Confirmar revocación", exact: true }).click();
+        assert.equal((await decision).status(), 200);
+      } finally {
+        await access.close();
+      }
+    });
     const { checkActiveReaders } = await import("./lib/s24-readers");
     const checkWithdrawnReaders = await checkActiveReaders({ userId: reviewer.id, workspaceId: workspaceA.id,
       profileId: owner.terraqoProfessionalProfile.id, ownerId: owner.id, selection, projectionId });
@@ -264,7 +278,7 @@ async function main() {
   console.log(JSON.stringify({ passed: true, runId: blobRun, databaseFixtureId: suffix, baseline: before, databaseCleanup: "matched",
     userIds, workspaceIds, worklogIds, ...checked, blobCleanup: "external",
     authenticatedUsers: 3, selectedAttachments: 2, excludedAttachments: 2,
-    staleRequestDecisionPublish: 409, explicitUiApproval: true, expiredGrantDenied: true,
+    staleRequestDecisionPublish: 409, explicitUiApproval: true, explicitGrantRevocationBeforeExpiry: true,
     publicAndReviewBytesRevoked: true, databaseReaders: ["discovery", "dossier", "context", "analysis"] }));
 }
 void main().catch(error => {
