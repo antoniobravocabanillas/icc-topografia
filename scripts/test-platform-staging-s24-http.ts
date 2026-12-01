@@ -1,8 +1,9 @@
+import { verifyInvitedRevocation } from "./lib/s24-invited-revocation";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { s24BlobRun } from "./lib/s24-blob-fixtures.mjs";
-import { createS24Selection, checkReviewSnapshot, checkPublicSelection, checkReviewMedia, checkGrantBoundary, type ReadAs } from "./lib/s24-acceptance";
+import { createS24Selection, checkReviewSnapshot, checkPublicSelection, checkReviewMedia, type ReadAs } from "./lib/s24-acceptance";
 import { cleanupS24, s24Baseline } from "./lib/s24-cleanup";
 import bcrypt from "bcryptjs";
 import { chromium, type APIRequestContext, type BrowserContext } from "playwright";
@@ -234,20 +235,10 @@ async function main() {
     await prisma.terraqoWorklogEntry.update({ where: { id: worklogIds[0]! }, data: { locationLabel: "Cambio posterior" } });
     await checkPublicSelection(read, slug, selection);
     await checkReviewMedia(read, review.id, selection);
-    await checkGrantBoundary(prisma, read, selection, owner.id, reviewer.id, workspaceA.id, async grantId => {
-      const access = await ownerContext.newPage();
-      try {
-        await access.goto(new URL("/portal/accesos", origin).href);
-        const item = access.getByRole("article", { name: selection.collection.title, exact: true });
-        await item.getByRole("button", { name: "Revocar acceso", exact: true }).click();
-        const decision = access.waitForResponse(response =>
-          response.url() === new URL(`/api/v1/share-collections/${selection.collection.id}/grants`, origin).href &&
-          response.request().method() === "DELETE" && response.request().postDataJSON()?.grantId === grantId);
-        await item.getByRole("button", { name: "Confirmar revocación", exact: true }).click();
-        assert.equal((await decision).status(), 200);
-      } finally {
-        await access.close();
-      }
+    const { checkGrantDossier } = await import("./lib/s24-readers");
+    const { reviewId: invitedReviewId } = await verifyInvitedRevocation({
+      prisma, origin, selection, recipientEmail: emails[1], read, ownerContext, reviewerContext,
+      duringGrant: grantId => checkGrantDossier({ userId: reviewer.id, workspaceId: workspaceA.id }, selection, grantId),
     });
     const { checkActiveReaders } = await import("./lib/s24-readers");
     const checkWithdrawnReaders = await checkActiveReaders({ userId: reviewer.id, workspaceId: workspaceA.id,
@@ -259,7 +250,7 @@ async function main() {
     const { checkHostedPublicWorkCase } = await import("./lib/hosted-public-work-case");
     await checkHostedPublicWorkCase({ db: prisma, origin, ownerContext, reviewerContext, anonymous, selection,
       workspaceId: workspaceA.id, priorReviewId: review.id });
-    checked = { collectionId: collection.id, projectionId, reviewIds: [stale.id, review.id],
+    checked = { collectionId: collection.id, projectionId, reviewIds: [stale.id, review.id, invitedReviewId],
       attachments: selection.records.map(({ selected }) => ({ id: selected.id, sha256: createHash("sha256").update(selected.bytes).digest("hex") })) };
   } finally {
     // Blob lifecycle belongs to the local operator, including after a failed HTTP assertion.
