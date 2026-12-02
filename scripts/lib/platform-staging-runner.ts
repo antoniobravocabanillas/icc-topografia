@@ -33,7 +33,7 @@ export const stagingRunnerKeys = [
 ] as const;
 const allowedKeys = new Set<string>(stagingRunnerKeys);
 const osKeys = new Set(["PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA"]);
-const stagingOrigin = "https://terraqo-platform-staging.netlify.app";
+const stagingOrigin = "https://terraqo-s24-isolated-20261201.netlify.app";
 
 export function stagingRunnerEnvironment(source: string, inherited: Record<string, string | undefined>): NodeJS.ProcessEnv {
   assert.ok(Buffer.byteLength(source) <= 64 * 1024, "El archivo de staging supera 64 KiB.");
@@ -47,9 +47,9 @@ export function stagingRunnerEnvironmentFromValues(values: Record<string, string
   for (const name of Object.keys(values)) assert.ok(allowedKeys.has(name), "El archivo contiene una variable no permitida para este runner.");
   const target = validatePlatformStagingEnvironment(values);
   assert.equal(target.databaseProvider, "supabase");
-  assert.equal(target.supabaseProjectRef, "mghdpciewbsowjrjwmwk");
+  assert.equal(target.supabaseProjectRef, "xbgyiwsojcnxyybpupmp");
   assert.equal(target.databaseRole, "terraqo_staging_runtime");
-  assert.equal(target.resourceName, "Terraqo Platform Staging");
+  assert.equal(target.resourceName, "Terraqo S24 Isolated Staging");
   for (const name of ["AUTH_URL", "NEXT_PUBLIC_SITE_URL", "NEXT_PUBLIC_PORTAL_URL", "NEXT_PUBLIC_ADMIN_URL", "NEXT_PUBLIC_API_URL"]) {
     assert.ok([stagingOrigin, `${stagingOrigin}/`].includes(values[name] ?? ""), "Todas las superficies deben usar el origen exacto de staging.");
   }

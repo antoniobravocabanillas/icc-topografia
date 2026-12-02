@@ -6,7 +6,7 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { runWithSafeProgress } = require("./safe-progress.cjs");
 const run = "11111111-1111-4111-8111-111111111111";
-const env = { SITE_ID: "6b8c43fb-6083-450a-9b85-46a820fb6358", PLATFORM_STAGING_CLOUD_PHASE: "workspace-administration",
+const env = { SITE_ID: "7b506f91-79df-4df2-a8ae-c9a745b4df36", PLATFORM_STAGING_CLOUD_PHASE: "workspace-administration",
   S17_ACCEPTANCE_PARTITION: "disclosure", S17_PARTITION_RUN: run, COMMIT_REF: "a".repeat(40), DEPLOY_ID: "b".repeat(24),
   S17_STAGING_DIAGNOSTIC_TARGET: "c".repeat(40) + "/" + "d".repeat(24), S17_EXCLUSIVE_FIXTURE_WORKSPACE: "s17-partition-" + run };
 const receipt = { gate: "s17-partition", passed: true, partition: "disclosure", run, target: "staging",

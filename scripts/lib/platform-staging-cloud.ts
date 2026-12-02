@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { platformFlags } from "./platform-staging-environment";
 import { stagingRunnerEnvironmentFromValues, stagingRunnerKeys } from "./platform-staging-runner";
 
-export const stagingCloudSite = "6b8c43fb-6083-450a-9b85-46a820fb6358";
-export const stagingCloudBranch = "codex/platform-staging-release";
-export const stagingCloudOrigin = "https://terraqo-platform-staging.netlify.app";
-const project = "mghdpciewbsowjrjwmwk";
+export const stagingCloudSite = "7b506f91-79df-4df2-a8ae-c9a745b4df36";
+export const stagingCloudBranch = "codex/s24-isolated-20261201";
+export const stagingCloudOrigin = "https://terraqo-s24-isolated-20261201.netlify.app";
+const project = "xbgyiwsojcnxyybpupmp";
 const pilot = "cm00000000000000000000001";
 export const cloudPhases = {
   "b1-b3": ["b1-b2", "b3"],

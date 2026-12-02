@@ -133,7 +133,7 @@ test("hooks return promises and preserve timeout, failure summary and successful
     const calls = [];
     const context = {
       module: { exports: {} }, console: { log: () => assert.fail("raw output emitted") },
-      process: { execPath: process.execPath, cwd: () => __dirname, env: { SITE_ID: "6b8c43fb-6083-450a-9b85-46a820fb6358" } },
+      process: { execPath: process.execPath, cwd: () => __dirname, env: { SITE_ID: "7b506f91-79df-4df2-a8ae-c9a745b4df36" } },
       require: (name) => name === "./safe-progress.cjs" ? {
         runWithSafeProgress: async (_command, _args, options) => {
           assert.equal(options.timeout, 1_100_000);
@@ -169,7 +169,7 @@ test("successful workspace prepare preserves each recovery cancellation", async 
     const context = {
       module: { exports: {} }, console: { log: () => {} },
       process: { execPath: process.execPath, cwd: () => __dirname, env: {
-        SITE_ID: "6b8c43fb-6083-450a-9b85-46a820fb6358", PLATFORM_STAGING_CLOUD_PHASE: "workspace-administration", [flag]: "on",
+        SITE_ID: "7b506f91-79df-4df2-a8ae-c9a745b4df36", PLATFORM_STAGING_CLOUD_PHASE: "workspace-administration", [flag]: "on",
       } },
       require: (name) => {
         if (name === "node:child_process") return { spawnSync: () => ({ status: 0 }) };
@@ -194,7 +194,7 @@ test("only pinned non-publishing S20 prebuild has the bounded extended budget", 
     const context = {
       module: { exports: {} }, console: { log: () => {} },
       process: { execPath: process.execPath, cwd: () => __dirname, env: {
-        SITE_ID: "6b8c43fb-6083-450a-9b85-46a820fb6358", PLATFORM_STAGING_CLOUD_PHASE: "workspace-administration",
+        SITE_ID: "7b506f91-79df-4df2-a8ae-c9a745b4df36", PLATFORM_STAGING_CLOUD_PHASE: "workspace-administration",
         S20_STAGING_DIAGNOSTIC_TARGET: target,
       } },
       require: name => {

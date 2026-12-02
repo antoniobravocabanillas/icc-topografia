@@ -7,13 +7,13 @@ import { cloudFailureDiagnostic, stagingCloudGateEnvironment, stagingCloudSite }
 import { stagingRunnerEnvironmentFromValues, stagingRunnerKeys } from "./platform-staging-runner";
 
 const run = promisify(execFile);
-const confirmation = "mghdpciewbsowjrjwmwk:s24-http-fixtures";
+const confirmation = "xbgyiwsojcnxyybpupmp:s24-http-fixtures";
 
 /** Run only after the parent has verified the served S22 deploy marker. */
 export async function verifyHostedPublication(source: NodeJS.ProcessEnv) {
   assert.equal(source.PLATFORM_STAGING_S24_CONFIRM, confirmation);
   assert.equal(source.SITE_ID, stagingCloudSite);
-  assert.equal(source.BRANCH, "codex/s22-evaluator-local");
+  assert.equal(source.BRANCH, "codex/s24-isolated-20261201");
   assert.equal(source.CONTEXT, "production");
   assert.equal(source.NETLIFY, "true");
   assert.equal(source.TERRAQO_WORKSPACE_PUBLICATION_V1, "true");

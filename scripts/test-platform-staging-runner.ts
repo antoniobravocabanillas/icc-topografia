@@ -11,9 +11,9 @@ import { isolateStagingDotenv } from "./lib/staging-dotenv-isolation";
 
 const values: Record<string, string> = {
   PLATFORM_STAGING_CONFIRM: "staging", PLATFORM_STAGING_ALLOW_REMOTE: "true",
-  PLATFORM_STAGING_DATABASE_PROVIDER: "supabase", PLATFORM_STAGING_RESOURCE_NAME: "Terraqo Platform Staging",
-  PLATFORM_STAGING_SUPABASE_PROJECT_REF: "mghdpciewbsowjrjwmwk", PLATFORM_STAGING_DATABASE_ROLE: "terraqo_staging_runtime",
-  B5_GATE_DATABASE_URL: "postgresql://terraqo_staging_runtime.mghdpciewbsowjrjwmwk:literal$VALUE%24%7BVALUE%7D@aws-0-sa-east-1.pooler.supabase.com:5432/postgres?schema=icc",
+  PLATFORM_STAGING_DATABASE_PROVIDER: "supabase", PLATFORM_STAGING_RESOURCE_NAME: "Terraqo S24 Isolated Staging",
+  PLATFORM_STAGING_SUPABASE_PROJECT_REF: "xbgyiwsojcnxyybpupmp", PLATFORM_STAGING_DATABASE_ROLE: "terraqo_staging_runtime",
+  B5_GATE_DATABASE_URL: "postgresql://terraqo_staging_runtime.xbgyiwsojcnxyybpupmp:literal$VALUE%24%7BVALUE%7D@aws-0-sa-east-1.pooler.supabase.com:5432/postgres?schema=icc",
   B5_GATE_EXPECTED_DATABASE: "postgres", TERRAQO_EVIDENCE_ANALYSIS_PROVIDER: "off",
   TERRAQO_OAUTH_ENABLED: "false", TERRAQO_TRANSACTIONAL_EMAIL_ENABLED: "false",
   AUTH_SECRET: "synthetic-auth-only-00000000000000000001",
@@ -22,7 +22,7 @@ const values: Record<string, string> = {
   TERRAQO_STAGING_BILLING_RECONCILE_SECRET: "synthetic-billing-only-00000000000000001",
 };
 for (const flag of platformFlags) values[flag] = "false";
-for (const key of ["AUTH_URL", "NEXT_PUBLIC_SITE_URL", "NEXT_PUBLIC_PORTAL_URL", "NEXT_PUBLIC_ADMIN_URL", "NEXT_PUBLIC_API_URL"]) values[key] = "https://terraqo-platform-staging.netlify.app";
+for (const key of ["AUTH_URL", "NEXT_PUBLIC_SITE_URL", "NEXT_PUBLIC_PORTAL_URL", "NEXT_PUBLIC_ADMIN_URL", "NEXT_PUBLIC_API_URL"]) values[key] = "https://terraqo-s24-isolated-20261201.netlify.app";
 const serialize = (change: Record<string, string> = {}) => Object.entries({ ...values, ...change }).map(([key, value]) => `${key}='${value}'`).join("\n");
 const inherited = { Path: "safe-os-path", SYSTEMROOT: "C:\\Windows", DATABASE_URL: "production", NETLIFY_AUTH_TOKEN: "deployment-secret", GROQ_API_KEY: "inherited-key", NODE_OPTIONS: "--require unwanted", HTTP_PROXY: "unwanted", VALUE: "EXPANDED" };
 const result = stagingRunnerEnvironment(serialize(), inherited);
@@ -33,9 +33,9 @@ for (const key of ["NETLIFY_AUTH_TOKEN", "GROQ_API_KEY", "NODE_OPTIONS", "HTTP_P
 assert.equal(stagingRunnerEnvironment(serialize({ AUTH_SECRET: "literal$VALUE${VALUE}$(never-run)`never-run`-000000" }), inherited).AUTH_SECRET, "literal$VALUE${VALUE}$(never-run)`never-run`-000000");
 const rejectedChanges: Record<string, string>[] = [
   { NEXT_PUBLIC_SITE_URL: "https://portal.terraqoglobal.com" },
-  { AUTH_URL: "https://terraqo-platform-staging.netlify.app/other" },
+  { AUTH_URL: "https://terraqo-s24-isolated-20261201.netlify.app/other" },
   { PLATFORM_STAGING_DATABASE_ROLE: "postgres" },
-  { B5_GATE_DATABASE_URL: values.B5_GATE_DATABASE_URL.replace("mghdpciewbsowjrjwmwk", "aaaaaaaaaaaaaaaaaaaa") },
+  { B5_GATE_DATABASE_URL: values.B5_GATE_DATABASE_URL.replace("xbgyiwsojcnxyybpupmp", "aaaaaaaaaaaaaaaaaaaa") },
   { NODE_OPTIONS: "--require unwanted" }, { NETLIFY_AUTH_TOKEN: "not-for-this-process" },
   { AUTH_SECRET: "" }, { TERRAQO_EVIDENCE_ANALYSIS_PROVIDER: "groq" },
 ];
