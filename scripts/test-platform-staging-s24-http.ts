@@ -14,13 +14,13 @@ let prisma: (typeof import("../lib/prisma"))["prisma"] | undefined;
 function confirmedTarget() {
   assert.equal(
     process.env.TERRAQO_STAGING_MUTATING_TESTS,
-    "mghdpciewbsowjrjwmwk:s24-http-fixtures",
+    "xbgyiwsojcnxyybpupmp:s24-http-fixtures",
     "El E2E HTTP exige consentimiento exacto para fixtures sinteticos S24.",
   );
   assert.equal(process.env.TERRAQO_WORKSPACE_PUBLICATION_V1, "true");
   const target = validatePlatformStagingEnvironment(process.env);
   assert.equal(target.databaseProvider, "supabase");
-  assert.equal(target.supabaseProjectRef, "mghdpciewbsowjrjwmwk");
+  assert.equal(target.supabaseProjectRef, "xbgyiwsojcnxyybpupmp");
   assert.equal(target.databaseRole, "terraqo_staging_runtime");
   assert.deepEqual(
     target.enabledFlags,
@@ -32,7 +32,7 @@ function confirmedTarget() {
     ],
   );
   const origin = new URL(process.env.TEST_PLATFORM_STAGING_URL ?? "");
-  assert.equal(origin.origin, "https://terraqo-platform-staging.netlify.app");
+  assert.equal(origin.origin, "https://terraqo-s24-isolated-20261201.netlify.app");
   assert.equal(origin.pathname, "/");
   return origin;
 }

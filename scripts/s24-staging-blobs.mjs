@@ -9,8 +9,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { getStore } from "@netlify/blobs";
 import { s24BlobFixtures, s24BlobRun } from "./lib/s24-blob-fixtures.mjs";
 
-const siteId = "6b8c43fb-6083-450a-9b85-46a820fb6358";
-const branch = "codex/s22-evaluator-local";
+const siteId = "7b506f91-79df-4df2-a8ae-c9a745b4df36";
+const branch = "codex/s24-isolated-20261201";
 const repo = "antoniobravocabanillas/icc-topografia";
 const storeName = "terraqo-worklog-evidence";
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -143,8 +143,8 @@ export function confirmCandidate(requested, git) {
   return candidate;
 }
 export function confirmSite(site) {
-  check(site.id === siteId && site.name === "terraqo-platform-staging" &&
-    site.ssl_url === "https://terraqo-platform-staging.netlify.app" &&
+  check(site.id === siteId && site.name === "terraqo-s24-isolated-20261201" &&
+    site.ssl_url === "https://terraqo-s24-isolated-20261201.netlify.app" &&
     site.build_settings?.repo_path === repo && site.build_settings?.repo_branch === branch,
   "Staging site, repository or configured branch mismatch");
 }

@@ -3,7 +3,7 @@ const { spawnSync } = require("node:child_process");
 const { runWithSafeProgress } = require("./safe-progress.cjs");
 const { resolve } = require("node:path");
 const { assertProductionEnvironment } = require("./production-environment.cjs");
-const stagingSite = "6b8c43fb-6083-450a-9b85-46a820fb6358";
+const stagingSite = "7b506f91-79df-4df2-a8ae-c9a745b4df36";
 
 async function run(stage, { utils }) {
   if (stage === "prepare") {

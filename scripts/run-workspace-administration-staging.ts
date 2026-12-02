@@ -11,14 +11,14 @@ import { verifyWorkspaceAdministration } from "./test-workspace-administration-a
 import { verifyHostedPublication } from "./lib/hosted-public-acceptance";
 import { admitS20Recovery } from "./lib/s20-recovery-dispatch";
 
-const origin = "https://terraqo-platform-staging.netlify.app";
+const origin = "https://terraqo-s24-isolated-20261201.netlify.app";
 let step = "environment";
 async function main() {
   const stage = process.argv[2];
   assert.ok(stage === "prepare" || stage === "verify");
   assert.equal(process.env.NETLIFY, "true");
   assert.equal(process.env.CONTEXT, "production"); // Production context of the isolated staging site only.
-  assert.equal(process.env.BRANCH, "codex/s22-evaluator-local");
+  assert.equal(process.env.BRANCH, "codex/s24-isolated-20261201");
   assert.equal(process.env.TERRAQO_WORKSPACE_EVALUATORS_V1, "true");
   assert.equal(process.env.PLATFORM_STAGING_CLOUD_PHASE, "workspace-administration");
   for (const file of [".env", ".env.local", ".env.production", ".env.production.local"]) assert.ok(!existsSync(file));

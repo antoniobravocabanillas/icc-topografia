@@ -8,11 +8,11 @@ import { blobOperation, confirmCandidate, confirmSite } from "./s24-staging-blob
 import { s24BlobFixtures, s24BlobRun } from "./lib/s24-blob-fixtures.mjs";
 
 const candidate = "a".repeat(40);
-const branch = "codex/s22-evaluator-local";
+const branch = "codex/s24-isolated-20261201";
 const repo = "antoniobravocabanillas/icc-topografia";
 const ref = "refs/heads/" + branch;
-const site = { id: "6b8c43fb-6083-450a-9b85-46a820fb6358", name: "terraqo-platform-staging",
-  ssl_url: "https://terraqo-platform-staging.netlify.app", build_settings: { repo_path: repo, repo_branch: branch } };
+const site = { id: "7b506f91-79df-4df2-a8ae-c9a745b4df36", name: "terraqo-s24-isolated-20261201",
+  ssl_url: "https://terraqo-s24-isolated-20261201.netlify.app", build_settings: { repo_path: repo, repo_branch: branch } };
 confirmSite(site);
 assert.throws(() => confirmSite({ ...site, id: randomUUID() }));
 assert.throws(() => confirmSite({ ...site, build_settings: { repo_path: repo, repo_branch: "main" } }));

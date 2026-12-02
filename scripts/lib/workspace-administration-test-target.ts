@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 
-export const workspaceAdministrationStagingSite = "6b8c43fb-6083-450a-9b85-46a820fb6358";
-export const workspaceAdministrationStagingOrigin = "https://terraqo-platform-staging.netlify.app";
-export const workspaceAdministrationStagingProject = "mghdpciewbsowjrjwmwk";
+export const workspaceAdministrationStagingSite = "7b506f91-79df-4df2-a8ae-c9a745b4df36";
+export const workspaceAdministrationStagingOrigin = "https://terraqo-s24-isolated-20261201.netlify.app";
+export const workspaceAdministrationStagingProject = "xbgyiwsojcnxyybpupmp";
 
 const applicationUrlKeys = [
   "NEXT_PUBLIC_SITE_URL", "NEXT_PUBLIC_PORTAL_URL", "NEXT_PUBLIC_ADMIN_URL", "NEXT_PUBLIC_API_URL", "AUTH_URL",
