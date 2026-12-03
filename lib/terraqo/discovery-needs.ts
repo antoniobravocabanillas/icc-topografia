@@ -1,4 +1,4 @@
-import { privateEvaluationSourcePolicy } from "./evaluation-private-source";
+import { createPrivateEvaluationSourceReader, privateEvaluationSourcePolicy } from "./evaluation-private-source";
 import { authorizedEvaluationGrant } from "./scoped-sharing";
 import { matchesDiscoveryFilters, type DiscoveryFilters } from "./discovery-filters";
 import { authorizedSourceProjection } from "./evidence-analysis";
@@ -780,10 +780,22 @@ export async function listEvaluationDossiers(input: { userId: string; workspaceI
       orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     });
 
+    // Interactive transactions use one connection: Promise.all alone cannot
+    // eliminate repeated permission queries. Share pending reads per grant only
+    // within this snapshot, then intersect every source's own frozen fields.
+    const readPrivateSource = createPrivateEvaluationSourceReader(tx, input.userId);
+    const publicAccess = new Map<string, ReturnType<typeof evaluationSourceIsAccessible>>();
+    const readSource = async (source: (typeof dossiers)[number]["sources"][number]) => {
+      if (source.accessKind === "PRIVATE_GRANT") return readPrivateSource(source);
+      const key = JSON.stringify([source.accessKind, source.accessReferenceId, source.worklogRevisionId]);
+      if (!publicAccess.has(key)) publicAccess.set(key, evaluationSourceIsAccessible(tx, input.userId, { ...source, accessSnapshot: null }));
+      const current = await publicAccess.get(key)!;
+      return current ? { allowedFields: constrainAllowedFields(current.allowedFields, source.accessSnapshot) } : null;
+    };
     return Promise.all(dossiers.map(async (dossier) => {
       const accessibility = new Map<string, { allowedFields: EvaluationSourceFieldPolicy } | null>();
       await Promise.all(dossier.sources.map(async (source) => {
-        accessibility.set(source.id, await evaluationSourceIsAccessible(tx, input.userId, source));
+        accessibility.set(source.id, await readSource(source));
       }));
       const sources = dossier.sources
         .filter((source) => accessibility.get(source.id))
@@ -823,7 +835,7 @@ export async function listEvaluationDossiers(input: { userId: string; workspaceI
         revokedSourceCount: revokedCount,
       };
     }));
-  }, { isolationLevel: "RepeatableRead", maxWait: 20_000, timeout: 15_000 });
+  }, { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 30_000 });
 }
 
 export async function saveEvaluationAssessment(input: {

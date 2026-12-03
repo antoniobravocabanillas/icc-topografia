@@ -110,6 +110,14 @@ export async function checkActiveReaders(input: {
     assert.equal(revoked.status, "SOURCE_REVOKED");
     assert.deepEqual(revoked.sources, []);
     assert.deepEqual(revoked.claims, []);
+    const stored = await prisma.terraqoAnalysisJob.findUniqueOrThrow({
+      where: { id: job.id },
+      select: { status: true, failureCode: true, claims: true, missing: true,
+        dossier: { select: { analysisStatus: true, analysisFailureCode: true } } },
+    });
+    assert.deepEqual(stored, { status: "SOURCE_REVOKED", failureCode: "SOURCE_REVOKED", claims: null, missing: null,
+      dossier: { analysisStatus: "SOURCE_REVOKED", analysisFailureCode: "SOURCE_REVOKED" } });
+    console.log("PASS S24 analysis withdrawal persisted and claims cleared.");
     await checkContext();
   };
 }

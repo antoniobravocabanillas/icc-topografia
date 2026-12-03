@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
-import type { BrowserContext } from "playwright";
+import type { APIResponse, BrowserContext } from "playwright";
+import { safeHostedFailure } from "./hosted-failure-diagnostic";
 import {
   publicCaseRecordHref,
   publicWorkCaseHref,
@@ -44,11 +45,22 @@ export async function checkHostedPublicWorkCase({
     select: { version: true, professionalProfile: { select: { username: true, liveCvEnabled: true } } },
   });
 
+  let stage = "fixture preconditions";
+  let checkpoint = "fixture-prior-review";
+  let lastHttp: { status: number; expected: number } | undefined;
+  async function http(label: string, request: () => Promise<APIResponse>, expected: number) {
+    checkpoint = label;
+    lastHttp = undefined;
+    const response = await request();
+    lastHttp = { status: response.status(), expected };
+    assert.equal(response.status(), expected);
+    return response;
+  }
+
   async function requestReview(version: number, workCase?: CaseTarget) {
-    const response = await ownerContext.request.post(reviewUrl, {
+    const response = await http("review-request", () => ownerContext.request.post(reviewUrl, {
       ...options, data: { collectionId: collection.id, expectedVersion: version, workCase },
-    });
-    assert.equal(response.status(), 200);
+    }), 200);
     const rows: Review[] = (await response.json()).data;
     assert.equal(rows.length, 1);
     assert.equal(rows[0].collectionVersion, version);
@@ -57,28 +69,25 @@ export async function checkHostedPublicWorkCase({
   }
 
   async function approve(review: Review) {
-    const response = await reviewerContext.request.patch(reviewUrl, {
+    await http("review-approve", () => reviewerContext.request.patch(reviewUrl, {
       ...options, data: { reviewId: review.id, payload: {
         decision: "APPROVED", confirmed: true, scopeHash: review.scopeHash,
       } },
-    });
-    assert.equal(response.status(), 200);
+    }), 200);
   }
 
-  async function publish(version: number, workCase?: CaseTarget) {
-    return ownerContext.request.post(publishUrl, {
+  async function publish(version: number, workCase?: CaseTarget, expected = 200) {
+    return http(workCase ? "publish-case" : "publish-ordinary", () => ownerContext.request.post(publishUrl, {
       ...options, data: { expectedVersion: version, workCase },
-    });
+    }), expected);
   }
 
   async function revokeReview(review: Review) {
-    const response = await reviewerContext.request.delete(reviewUrl, {
+    await http("review-revoke", () => reviewerContext.request.delete(reviewUrl, {
       ...options, data: { reviewId: review.id, reason: "Retiro de la aceptación S24" },
-    });
-    assert.equal(response.status(), 200);
+    }), 200);
   }
 
-  let stage = "fixture preconditions";
   let attemptedCreate = false;
   try {
     const prior = await db.terraqoPublicationReview.findFirstOrThrow({
@@ -86,12 +95,14 @@ export async function checkHostedPublicWorkCase({
         requestedById: group.createdById, decision: "APPROVED", revokedAt: { not: null } },
       select: { collectionVersion: true },
     });
+    checkpoint = "fixture-current-collection";
     const root = await current();
     const username = root.professionalProfile.username;
     assert.ok(username && root.professionalProfile.liveCvEnabled);
     assert.ok(root.version > prior.collectionVersion);
     assert.equal(records.length, 2);
     assert.equal(new Set(records.map(record => record.worklogId)).size, 2);
+    checkpoint = "fixture-source-revisions";
     const sources = await db.terraqoWorklogRevision.findMany({
       where: { id: { in: records.map(record => record.revisionId) },
         worklog: { professionalProfileId: group.professionalProfileId, authorId: group.createdById,
@@ -117,8 +128,10 @@ export async function checkHostedPublicWorkCase({
     };
 
     stage = "private group setup";
+    checkpoint = "fixture-case-absence";
     assert.equal(await db.terraqoWorkCase.count({ where: { id: group.id } }), 0);
     attemptedCreate = true; // Includes a lost response after a successful nested create.
+    checkpoint = "fixture-case-create";
     const target = await db.terraqoWorkCase.create({
       data: { ...group, title: groupTitle, lifecycle: "ACTIVE", records: { create: records.map(record => ({
         worklogId: record.worklogId, relationshipStatus: "CONFIRMED", confirmedAt: new Date(), confirmedById: group.createdById,
@@ -129,12 +142,12 @@ export async function checkHostedPublicWorkCase({
     stage = "ordinary publication with private overlap";
     const ordinary = await requestReview(root.version);
     await approve(ordinary);
-    assert.equal((await publish(root.version, target)).status(), 409);
+    assert.equal((await publish(root.version, target, 409)).status(), 409);
     const normalResponse = await publish(root.version);
     assert.equal(normalResponse.status(), 200);
     const normalSlug: string = (await normalResponse.json()).data.slug;
     assert.ok(normalSlug);
-    const selectionResponse = await get(`/api/v1/public/selections/${encodeURIComponent(normalSlug)}`);
+    const selectionResponse = await http("ordinary-selection-read", () => get(`/api/v1/public/selections/${encodeURIComponent(normalSlug)}`), 200);
     assert.equal(selectionResponse.status(), 200);
     const normalItems = (await selectionResponse.json()).data.items;
     assert.deepEqual(normalItems.map((item: { worklogId: string }) => item.worklogId), records.map(record => record.worklogId));
@@ -142,24 +155,25 @@ export async function checkHostedPublicWorkCase({
     const cv = `/cv/${encodeURIComponent(username)}`;
     const list = publicWorkCaseListHref(username);
     const ordinaryCasePath = publicWorkCaseHref(username, normalSlug);
-    for (const path of [cv, list]) {
-      const response = await get(path);
+    for (const [index, path] of [cv, list].entries()) {
+      const response = await http(`ordinary-public-route-${index}`, () => get(path), 200);
       assert.equal(response.status(), 200);
       const html = await response.text();
       checkPublicBody(html);
       assert.ok(!html.includes(ordinaryCasePath) && !html.includes(collection.title));
     }
-    assert.equal((await get(ordinaryCasePath)).status(), 404);
+    await http("ordinary-case-hidden", () => get(ordinaryCasePath), 404);
     await revokeReview(ordinary);
 
     stage = "explicit case proposal and fresh company approval";
+    checkpoint = "case-current-collection";
     const next = await current();
     assert.ok(next.version > root.version);
-    assert.equal((await publish(root.version, target)).status(), 409);
+    assert.equal((await publish(root.version, target, 409)).status(), 409);
     const review = await requestReview(next.version, target);
     assert.ok(review.id !== ordinary.id && review.scopeHash !== ordinary.scopeHash);
-    assert.equal((await publish(next.version, target)).status(), 409);
-    const queue = await reviewerContext.request.get(reviewUrl, options);
+    assert.equal((await publish(next.version, target, 409)).status(), 409);
+    const queue = await http("case-review-queue", () => reviewerContext.request.get(reviewUrl, options), 200);
     assert.equal(queue.status(), 200);
     const row = (await queue.json()).data.find((entry: Review) => entry.id === review.id);
     assert.ok(row && row.decision === "PENDING" && row.scopeHash === review.scopeHash);
@@ -176,78 +190,91 @@ export async function checkHostedPublicWorkCase({
     const detailPaths = records.map(record => publicCaseRecordHref(username, slug, record.worklogId, record.revisionId));
 
     stage = "scoped routes and exact media";
-    await Promise.all([cv, list, casePath, ...detailPaths].map(async path => {
-      const response = await get(path);
+    for (const [index, path] of [cv, list, casePath, ...detailPaths].entries()) {
+      const response = await http(`scoped-public-route-${index}`, () => get(path), 200);
       assert.equal(response.status(), 200);
       checkPublicBody(await response.text());
-    }));
-    for (const { worklogId, selected, excluded } of records) {
-      const image = await get(imagePath(selected.id));
+    }
+    for (const [index, { worklogId, selected, excluded }] of records.entries()) {
+      const image = await http(`case-image-${index}`, () => get(imagePath(selected.id)), 200);
       assert.equal(image.status(), 200);
       assert.equal(image.headers()["content-type"], "image/webp");
       assert.match(image.headers()["cache-control"] ?? "", /no-store/);
       assert.ok(selected.bytes.equals(await image.body()));
-      assert.equal((await get(imagePath(excluded.id))).status(), 404);
-      assert.equal((await get(`${cv}/evidencias/${encodeURIComponent(worklogId)}`)).status(), 404);
+      await http(`excluded-image-${index}`, () => get(imagePath(excluded.id)), 404);
+      await http(`private-evidence-${index}`, () => get(`${cv}/evidencias/${encodeURIComponent(worklogId)}`), 404);
     }
-    assert.equal((await get(publicCaseRecordHref(username, slug, records[0].worklogId, records[1].revisionId))).status(), 404);
+    await http("cross-record-revision", () => get(publicCaseRecordHref(username, slug, records[0].worklogId, records[1].revisionId)), 404);
 
     stage = "anonymous CV, case, evidence and history";
+    checkpoint = "browser-new-page";
+    lastHttp = undefined;
     const page = await anonymous.newPage();
     page.setDefaultTimeout(30_000);
     page.setDefaultNavigationTimeout(30_000);
     try {
+      checkpoint = "browser-cv";
       await page.goto(absolute(cv));
       await page.locator(`a[href="${casePath}"]`).waitFor();
+      checkpoint = "browser-case-list";
       await page.getByRole("link", { name: "Ver todos los trabajos" }).click();
       await page.waitForURL(absolute(list));
+      checkpoint = "browser-case";
       await page.locator(`a[href="${casePath}"]`).click();
       await page.waitForURL(absolute(casePath));
       const heading = page.getByRole("heading", { level: 1, name: collection.title, exact: true });
       await heading.waitFor();
       for (const [index, record] of freshSelection.records.entries()) {
+        checkpoint = `browser-evidence-${index}`;
         const href = detailPaths[index];
         await page.locator(`a[href="${href}"]`).click();
         await page.waitForURL(absolute(href));
         await page.getByText(record.fields.summary, { exact: true }).waitFor();
+        checkpoint = `browser-reload-${index}`;
         await page.reload();
         await page.getByText(record.fields.summary, { exact: true }).waitFor();
         if (record.fields.locationLabel) await page.getByText(record.fields.locationLabel, { exact: true }).waitFor();
         assert.deepEqual(await page.locator("article dl dt").allTextContents(),
           record.fields.locationLabel ? ["Ubicación", "Contribución"] : ["Contribución"]);
+        checkpoint = `browser-image-${index}`;
         await page.waitForFunction(({ origin, path }) => Array.from(document.images).some(img => {
           const src = new URL(img.currentSrc || img.src, location.href);
           return src.origin === origin && src.pathname === path && img.complete && img.naturalWidth > 0;
         }), { origin: origin.origin, path: imagePath(record.selected.id) });
         checkPublicBody(await page.locator("body").innerText());
+        checkpoint = `browser-history-${index}`;
         await page.goBack();
         await page.waitForURL(absolute(casePath));
         await heading.waitFor();
       }
       stage = "withdrawn case routes and media";
       await revokeReview(review);
-      await Promise.all([casePath, access, ...detailPaths, ...records.map(record => imagePath(record.selected.id))].map(async path => {
-        assert.equal((await get(path)).status(), 404);
-      }));
-      const withdrawnCv = await get(cv);
+      for (const [index, path] of [casePath, access, ...detailPaths, ...records.map(record => imagePath(record.selected.id))].entries()) {
+        await http(`withdrawn-route-${index}`, () => get(path), 404);
+      }
+      const withdrawnCv = await http("withdrawn-cv", () => get(cv), 200);
       assert.equal(withdrawnCv.status(), 200);
       assert.ok(!(await withdrawnCv.text()).includes(casePath));
+      checkpoint = "browser-withdrawn-list";
+      lastHttp = undefined;
       await page.goto(absolute(list));
       await page.getByText("No hay trabajos agrupados disponibles.", { exact: true }).waitFor();
       assert.equal(await page.locator(`a[href="${casePath}"]`).count(), 0);
     } finally {
       await page.close();
     }
-  } catch {
+  } catch (error) {
+    console.error(`S24_WORK_CASE_FAILURE ${JSON.stringify({ checkpoint, ...lastHttp, ...safeHostedFailure(error) })}`);
     // Browser/driver exceptions can embed headers, URLs, HTML or connection details.
-    throw new Error(`Hosted WorkCase check failed during ${stage}.`);
+    throw new Error(`Hosted WorkCase check failed during ${stage} (${checkpoint}).`);
   } finally {
     if (attemptedCreate) {
       try {
         await db.terraqoWorkCase.deleteMany({ where: group });
         assert.equal(await db.terraqoWorkCase.count({ where: { id: group.id } }), 0);
         assert.equal(await db.terraqoWorkCaseRecord.count({ where: { workCaseId: group.id } }), 0);
-      } catch {
+      } catch (error) {
+        console.error(`S24_WORK_CASE_FAILURE ${JSON.stringify({ checkpoint: "fixture-case-cleanup", ...safeHostedFailure(error) })}`);
         throw new Error("Hosted WorkCase fixture cleanup failed.");
       }
     }

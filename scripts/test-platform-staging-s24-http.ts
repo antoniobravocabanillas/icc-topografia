@@ -291,6 +291,22 @@ async function main() {
     await checkPublicSelection(read, slug, selection, true);
     await checkReviewMedia(read, review.id, selection, true);
     await checkWithdrawnReaders();
+    const withdrawnAnalysis = await prisma.terraqoAnalysisJob.findFirstOrThrow({
+      where: { workspaceId: workspaceA.id, createdById: reviewer.id, status: "SOURCE_REVOKED" },
+      select: { id: true, dossierId: true },
+    });
+    // If a guard is missing, the sentinel still rolls back the attempted change.
+    const insufficientPrivilege = (error: unknown) => error instanceof Error &&
+      "meta" in error && (error.meta as { code?: string } | undefined)?.code === "42501";
+    await assert.rejects(prisma.$transaction(async tx => {
+      await tx.$executeRaw`UPDATE icc."TerraqoAnalysisJob" SET status = 'READY' WHERE id = ${withdrawnAnalysis.id}`;
+      throw new Error("Unexpected permission to reopen a withdrawn analysis");
+    }), insufficientPrivilege);
+    await assert.rejects(prisma.$transaction(async tx => {
+      await tx.$executeRaw`UPDATE icc."TerraqoEvaluationDossier" SET "analysisFailureCode" = NULL WHERE id = ${withdrawnAnalysis.dossierId}`;
+      throw new Error("Unexpected permission to clear the dossier withdrawal reason");
+    }), insufficientPrivilege);
+    console.log("PASS S24 isolated role denied both non-withdrawal updates.");
     const { checkHostedPublicWorkCase } = await import("./lib/hosted-public-work-case");
     await checkHostedPublicWorkCase({ db: prisma, origin, ownerContext, reviewerContext, anonymous, selection,
       workspaceId: workspaceA.id, priorReviewId: review.id });
