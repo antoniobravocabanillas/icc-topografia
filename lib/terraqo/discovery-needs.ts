@@ -1,3 +1,5 @@
+import { privateEvaluationSourcePolicy } from "./evaluation-private-source";
+import { authorizedEvaluationGrant } from "./scoped-sharing";
 import { matchesDiscoveryFilters, type DiscoveryFilters } from "./discovery-filters";
 import { authorizedSourceProjection } from "./evidence-analysis";
 import { standalonePublicWorklogWhere } from "./public-cv";
@@ -500,7 +502,7 @@ async function resolveDossierSources(tx: Prisma.TransactionClient, actorId: stri
             select: {
               publicProjection: { select: { id: true, revokedAt: true } },
               grants: {
-                where: { subjectUserId: actorId, lifecycle: "ACTIVE", revokedAt: null, expiresAt: { gt: new Date() }, scopes: { has: "VIEW_COLLECTION" } },
+                where: { subjectUserId: actorId, inviteEmail: null, evaluationDossierId: null, lifecycle: "ACTIVE", revokedAt: null, expiresAt: { gt: new Date() }, scopes: { has: "VIEW_COLLECTION" } },
                 select: { id: true, expiresAt: true },
                 take: 1,
               },
@@ -638,10 +640,63 @@ export async function createEvaluationDossier(input: {
   }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 20_000 });
 }
 
+/** Attach only the frozen revisions covered by an explicit, named permission.
+ * Persist retry identity on the immutable source rows, never replace an older
+ * source's provenance, and reauthorize before returning an idempotent replay. */
+export async function addGrantedEvaluationSources(input: {
+  userId: string; dossierId: string; operationKey: string;
+  payload: { grantId: string; worklogRevisionIds: string[] };
+}) {
+  const revisionIds = [...input.payload.worklogRevisionIds].sort();
+  if (!revisionIds.length || revisionIds.length > 100 || new Set(revisionIds).size !== revisionIds.length)
+    throw new DiscoveryNeedsError("Selecciona entre 1 y 100 evidencias distintas.", 422);
+  const operationFingerprint = fingerprint({ dossierId: input.dossierId, grantId: input.payload.grantId, revisionIds });
+  return prisma.$transaction(async tx => {
+    // Serialize retry keys per actor across dossiers without locking User before
+    // workspace authority locks. The dossier advisory lock excludes source races.
+    await tx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.userId}, 2418))`);
+    await tx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.dossierId}, 2419))`);
+    const grant = await authorizedEvaluationGrant(tx, { userId: input.userId, grantId: input.payload.grantId, dossierId: input.dossierId });
+    if (!grant) throw new DiscoveryNeedsError("No existe autorización vigente para usar esta selección en el expediente.", 403);
+    const items = revisionIds.map(id => grant.collection.items.find(item => item.revisionId === id));
+    if (items.some(item => !item || item.revision.worklog.deletedAt || item.revision.worklog.lifecycle !== "PUBLISHED"
+      || item.revision.worklog.currentRevisionId !== item.revisionId
+      || item.revision.worklog.professionalProfileId !== grant.collection.professionalProfileId))
+      throw new DiscoveryNeedsError("Alguna evidencia no está vigente o no pertenece a la autorización.", 409);
+    const replay = await tx.terraqoEvaluationSource.findMany({
+      where: { addedById: input.userId, accessSnapshot: { path: ["attachmentOperationKey"], equals: input.operationKey } },
+      orderBy: { worklogRevisionId: "asc" },
+    });
+    if (replay.length) {
+      if (replay.length !== revisionIds.length || replay.some((source, index) => source.dossierId !== input.dossierId
+        || source.worklogRevisionId !== revisionIds[index] || source.accessReferenceId !== grant.id
+        || (source.accessSnapshot as Prisma.JsonObject).attachmentOperationFingerprint !== operationFingerprint))
+        throw new DiscoveryNeedsError("La clave de reintento ya fue usada con otra incorporación.", 409);
+      const checks = await Promise.all(replay.map(source => evaluationSourceIsAccessible(tx, input.userId, source)));
+      if (checks.some(access => !access)) throw new DiscoveryNeedsError("Alguna fuente perdió autorización.", 409);
+      return { sources: replay, replayed: true };
+    }
+    const existing = await tx.terraqoEvaluationSource.count({ where: { dossierId: input.dossierId, worklogRevisionId: { in: revisionIds } } });
+    if (existing) throw new DiscoveryNeedsError("Alguna evidencia ya está incorporada al expediente.", 409);
+    const checkedAt = new Date().toISOString();
+    await tx.terraqoEvaluationSource.createMany({ data: items.map(item => ({
+      dossierId: input.dossierId, worklogRevisionId: item!.revisionId, accessKind: "PRIVATE_GRANT",
+      accessReferenceId: grant.id, addedById: input.userId,
+      accessSnapshot: { checkedAt, revisionHash: item!.revision.contentHash, accessKind: "PRIVATE_GRANT", accessReferenceId: grant.id,
+        allowedFields: item!.allowedFields, evaluationDossierId: input.dossierId,
+        attachmentOperationKey: input.operationKey, attachmentOperationFingerprint: operationFingerprint },
+    })) });
+    const sources = await tx.terraqoEvaluationSource.findMany({
+      where: { dossierId: input.dossierId, worklogRevisionId: { in: revisionIds } }, orderBy: { worklogRevisionId: "asc" },
+    });
+    return { sources, replayed: false };
+  }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 20_000 });
+}
+
 export async function evaluationSourceIsAccessible(
   tx: Prisma.TransactionClient,
   actorId: string,
-  source: { accessKind: TerraqoEvaluationSourceAccessKind; accessReferenceId: string | null; worklogRevisionId: string; accessSnapshot: Prisma.JsonValue },
+  source: { dossierId?: string; accessKind: TerraqoEvaluationSourceAccessKind; accessReferenceId: string | null; worklogRevisionId: string; accessSnapshot: Prisma.JsonValue },
 ) {
   if (source.accessKind === "PUBLIC_CV") {
     const revision = await tx.terraqoWorklogRevision.findFirst({
@@ -668,18 +723,7 @@ export async function evaluationSourceIsAccessible(
     });
     return item ? { allowedFields: constrainAllowedFields(item.allowedFields, source.accessSnapshot) } : null;
   }
-  const item = await tx.terraqoShareCollectionItem.findFirst({
-    where: {
-      revisionId: source.worklogRevisionId,
-      revision: { currentFor: { lifecycle: "PUBLISHED", deletedAt: null } },
-      collection: {
-        lifecycle: { not: "ARCHIVED" },
-        grants: { some: { id: source.accessReferenceId ?? "", subjectUserId: actorId, lifecycle: "ACTIVE", revokedAt: null, expiresAt: { gt: new Date() }, scopes: { has: "VIEW_COLLECTION" } } },
-      },
-    },
-    select: { allowedFields: true },
-  });
-  return item ? { allowedFields: constrainAllowedFields(item.allowedFields, source.accessSnapshot) } : null;
+  return privateEvaluationSourcePolicy(tx, actorId, source);
 }
 
 export async function readEvaluationSource(input: {
@@ -801,7 +845,7 @@ export async function saveEvaluationAssessment(input: {
     const sourceIds = [...new Set(input.payload.sourceIds)];
     const sources = sourceIds.length ? await tx.terraqoEvaluationSource.findMany({
       where: { id: { in: sourceIds }, dossierId: dossier.id },
-      select: { id: true, accessKind: true, accessReferenceId: true, worklogRevisionId: true, accessSnapshot: true },
+      select: { id: true, dossierId: true, accessKind: true, accessReferenceId: true, worklogRevisionId: true, accessSnapshot: true },
     }) : [];
     if (sources.length !== sourceIds.length) throw new DiscoveryNeedsError("Alguna fuente no pertenece al expediente.", 422);
     const accessChecks = await Promise.all(sources.map((source) => evaluationSourceIsAccessible(tx, input.userId, source)));

@@ -3904,6 +3904,8 @@ model TerraqoShareCollectionItem {
 }
 
 model TerraqoAccessGrant {
+  evaluationDossierId  String?
+  evaluationDossier    TerraqoEvaluationDossier? @relation(fields: [evaluationDossierId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   accessRequest        TerraqoSelectionAccessRequest?
   id                   String                      @id @default(cuid())
   collectionId         String
@@ -4070,6 +4072,7 @@ model TerraqoNeedRequirement {
 }
 
 model TerraqoEvaluationDossier {
+  accessGrants          TerraqoAccessGrant[]
   evaluatorAssignments  TerraqoWorkspaceEvaluatorAssignment[]
   id                    String                            @id @default(cuid())
   workspaceId           String

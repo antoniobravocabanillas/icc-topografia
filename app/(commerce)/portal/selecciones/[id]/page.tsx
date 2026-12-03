@@ -1,3 +1,4 @@
+import { EvaluationGrantAction } from "@/components/terraqo/evaluation-grant-action";
 import { SelectionAccessRequestForm } from "@/components/terraqo/selection-access-request-form";
 import { selectionAccessRequestsEnabled } from "@/lib/terraqo/selection-access-request";
 import { SelectionAccessBoundary } from "@/components/terraqo/selection-access-boundary";
@@ -28,5 +29,5 @@ export default async function GrantedSelectionPage({ params, searchParams }: { p
   const recordIndex = selectionRecordIndex(query.registro, selection.items.length);
   if (recordIndex === -1) notFound();
   const { fingerprint } = selectionAccessSnapshot(selection);
-  return <SelectionAccessBoundary key={fingerprint} requestTarget={selectionAccessRequestsEnabled() ? { targetType: "collection", target: id } : undefined} endpoint={`/api/v1/shared-selections/${encodeURIComponent(id)}`} fingerprint={fingerprint} expiresAt={selection.expiresAt.toISOString()} returnPath={requested}><SharedSelectionView selection={selection} basePath={basePath} recordIndex={recordIndex} /></SelectionAccessBoundary>;
+  return <SelectionAccessBoundary key={fingerprint} requestTarget={selectionAccessRequestsEnabled() ? { targetType: "collection", target: id } : undefined} endpoint={`/api/v1/shared-selections/${encodeURIComponent(id)}`} fingerprint={fingerprint} expiresAt={selection.expiresAt.toISOString()} returnPath={requested}>{selection.evaluationGrants.map(grant => <EvaluationGrantAction key={grant.id} grant={grant} />)}<SharedSelectionView selection={selection} basePath={basePath} recordIndex={recordIndex} /></SelectionAccessBoundary>;
 }

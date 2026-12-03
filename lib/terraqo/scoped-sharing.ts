@@ -1,3 +1,4 @@
+import { EvaluationGrantTargetError, requireEvaluationGrantTarget } from "./evaluation-grant-target";
 import { buildPublicationSnapshot, companyGrantId, publicationSnapshotHash, publicationSnapshotSchema, type InviteTarget, type WorkCaseTarget } from "./publication-review-policy";
 import { publicationReviewEnabled, PublicationReviewError, publicationSourceSelect } from "./publication-review";
 import { preparePublicationProjection, loadPublicationProjections, publicSelectionPolicyWhere, PUBLICATION_PROJECTION_POLICY } from "./publication-projection";
@@ -47,6 +48,7 @@ const collectionInclude = {
     select: {
       id: true,
       subjectUserId: true,
+      evaluationDossierId: true,
       inviteEmail: true,
       scopes: true,
       lifecycle: true,
@@ -170,7 +172,7 @@ export async function createShareCollection(input: {
 }
 
 // A company approval is tied to this recipient, expiry, version, fields and media.
-async function approvedCompanyGrants(tx: Prisma.TransactionClient, collectionId: string, requested?: { version: number; target: InviteTarget }) {
+async function approvedCompanyGrants(tx: Prisma.TransactionClient, collectionId: string, requested?: { version?: number; target: InviteTarget }) {
   const hasCompany = await tx.terraqoShareCollectionItem.findFirst({
     where: { collectionId, revision: { worklog: { workspaceId: { not: null } } } }, select: { id: true },
   });
@@ -205,6 +207,7 @@ export async function createCollectionGrant(input: {
   operationKey: string;
   payload: z.infer<typeof terraqoAccessGrantCreateSchema>;
 }) {
+  input = { ...input, payload: terraqoAccessGrantCreateSchema.parse(input.payload) };
   const expiresAt = new Date(input.payload.expiresAt);
   const now = new Date();
   if (expiresAt.getTime() <= now.getTime() + 5 * 60_000)
@@ -227,15 +230,21 @@ export async function createCollectionGrant(input: {
         createdById: input.userId,
         lifecycle: { not: "ARCHIVED" },
       },
-      select: { id: true, version: true, items: { select: { includeMedia: true, mediaIds: true } } },
+      select: { id: true, professionalProfileId: true, version: true, items: { select: { includeMedia: true, mediaIds: true } } },
     });
     if (!collection) throw new ScopedSharingError("Selección no disponible.", 404);
     await tx.$queryRaw(Prisma.sql`SELECT id FROM icc."TerraqoShareCollection" WHERE id=${collection.id} FOR UPDATE`);
+    if (input.payload.evaluationDossierId) {
+      try { await requireEvaluationGrantTarget(tx, { evaluationDossierId: input.payload.evaluationDossierId,
+        professionalProfileId: collection.professionalProfileId, inviteEmail: input.payload.inviteEmail! }); }
+      catch (error) { if (error instanceof EvaluationGrantTargetError) throw new ScopedSharingError(error.message, error.status); throw error; }
+    }
     const existing = await tx.terraqoAccessGrant.findUnique({
       where: { issuedById_operationKey: { issuedById: input.userId, operationKey: input.operationKey } },
       select: {
         id: true,
         subjectUserId: true,
+        evaluationDossierId: true,
         inviteEmail: true,
         scopes: true,
         lifecycle: true,
@@ -270,7 +279,8 @@ export async function createCollectionGrant(input: {
 
     let reviewGrantId: string | undefined;
     const companyReview = await approvedCompanyGrants(tx, collection.id, {
-      version: locked.version, target: { email: input.payload.inviteEmail ?? "", expiresAt: expiresAt.toISOString(), download: input.payload.scopes.includes("DOWNLOAD_MEDIA") },
+      version: locked.version, target: { email: input.payload.inviteEmail ?? "", expiresAt: expiresAt.toISOString(), download: input.payload.scopes.includes("DOWNLOAD_MEDIA"),
+        ...(input.payload.evaluationDossierId ? { evaluationDossierId: input.payload.evaluationDossierId } : {}) },
     });
     if (companyReview !== null) {
       if (!companyReview.length || !input.payload.inviteEmail) throw new ScopedSharingError("La empresa debe autorizar el destinatario, los campos y la vigencia antes de conceder acceso.", 409);
@@ -279,6 +289,7 @@ export async function createCollectionGrant(input: {
     const created = await tx.terraqoAccessGrant.create({
       data: {
         collectionId: collection.id,
+        evaluationDossierId: input.payload.evaluationDossierId,
         subjectUserId: input.payload.subjectUserId,
         inviteEmail: input.payload.inviteEmail,
         id: reviewGrantId,
@@ -292,6 +303,7 @@ export async function createCollectionGrant(input: {
       select: {
         id: true,
         subjectUserId: true,
+        evaluationDossierId: true,
         inviteEmail: true,
         scopes: true,
         lifecycle: true,
@@ -310,6 +322,7 @@ export async function createCollectionGrant(input: {
     grant: {
       id: grant.id,
       subjectUserId: grant.subjectUserId,
+      evaluationDossierId: grant.evaluationDossierId,
       inviteEmail: grant.inviteEmail,
       scopes: grant.scopes,
       lifecycle: grant.lifecycle,
@@ -519,6 +532,42 @@ export async function getPublicCollectionProjection(slug: string) {
   };
 }
 
+/** Explicit evaluation consent is checked independently of read/download rights.
+ * Call inside the transaction that consumes the source; no invitation token can
+ * substitute for the recipient's currently verified account and workspace role. */
+export async function authorizedEvaluationGrant(tx: Prisma.TransactionClient, input: {
+  userId: string; grantId: string; dossierId: string;
+}) {
+  const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+    SELECT g.id FROM icc."TerraqoAccessGrant" g
+    JOIN icc."TerraqoShareCollection" c ON c.id=g."collectionId"
+    WHERE g.id=${input.grantId} AND g."evaluationDossierId"=${input.dossierId} FOR SHARE OF g,c`);
+  if (!locked.length) return null;
+  const grant = await tx.terraqoAccessGrant.findFirst({
+    where: { id: input.grantId, evaluationDossierId: input.dossierId,
+      subjectUserId: null, inviteEmail: { not: null }, lifecycle: "ACTIVE", revokedAt: null,
+      expiresAt: { gt: new Date() }, scopes: { hasEvery: ["VIEW_COLLECTION", "USE_IN_EVALUATION_DOSSIER"] },
+      collection: { lifecycle: { not: "ARCHIVED" }, archivedAt: null } },
+    include: { collection: { select: { id: true, professionalProfileId: true,
+      items: { select: { revisionId: true, allowedFields: true, includeMedia: true, mediaIds: true,
+        revision: { select: { id: true, contentHash: true, worklog: { select: {
+          id: true, professionalProfileId: true, lifecycle: true, deletedAt: true, currentRevisionId: true,
+        } } } } } },
+    } } },
+  });
+  if (!grant?.inviteEmail) return null;
+  try { await requireEvaluationGrantTarget(tx, { evaluationDossierId: input.dossierId,
+    professionalProfileId: grant.collection.professionalProfileId,
+    inviteEmail: grant.inviteEmail, recipientUserId: input.userId }); }
+  catch (error) { if (error instanceof EvaluationGrantTargetError) return null; throw error; }
+  const approved = await approvedCompanyGrants(tx, grant.collectionId, { target: {
+    email: grant.inviteEmail, expiresAt: grant.expiresAt.toISOString(),
+    download: grant.scopes.includes("DOWNLOAD_MEDIA"), evaluationDossierId: input.dossierId,
+  } });
+  if (approved !== null && !approved.includes(grant.id)) return null;
+  return grant;
+}
+
 // Invitations follow the verified mailbox currently attached to the authenticated account.
 export async function selectionGrantForUser(userId: string, collectionId: string, download = false): Promise<Prisma.TerraqoAccessGrantWhereInput> {
   const account = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true } });
@@ -550,7 +599,7 @@ export async function getGrantedCollection(input: {
       description: true,
       grants: {
         where: activeGrant,
-        select: { scopes: true, expiresAt: true },
+        select: { id: true, evaluationDossierId: true, scopes: true, expiresAt: true },
         orderBy: { expiresAt: "asc" },
       },
       items: {
@@ -587,11 +636,28 @@ export async function getGrantedCollection(input: {
     throw new ScopedSharingError("Selección no disponible.", 404);
   const grant = collection.grants[0];
   const canDownload = collection.grants.some(active => active.scopes.includes("DOWNLOAD_MEDIA"));
+  const evaluationGrants = await prisma.$transaction(async tx => {
+    const result: Array<{ id: string; evaluationDossierId: string; revisionIds: string[] }> = [];
+    for (const candidate of collection.grants) {
+      if (!candidate.evaluationDossierId || !candidate.scopes.includes("USE_IN_EVALUATION_DOSSIER")) continue;
+      const authorized = await authorizedEvaluationGrant(tx, { userId: input.userId,
+        grantId: candidate.id, dossierId: candidate.evaluationDossierId });
+      if (!authorized) continue;
+      const revisionIds = authorized.collection.items.filter(item =>
+        !item.revision.worklog.deletedAt && item.revision.worklog.lifecycle === "PUBLISHED"
+        && item.revision.worklog.currentRevisionId === item.revisionId
+        && item.revision.worklog.professionalProfileId === authorized.collection.professionalProfileId,
+      ).map(item => item.revisionId);
+      if (revisionIds.length) result.push({ id: authorized.id, evaluationDossierId: candidate.evaluationDossierId, revisionIds });
+    }
+    return result;
+  }, { isolationLevel: "RepeatableRead" });
   return {
     title: collection.title,
     description: collection.description,
     expiresAt: grant.expiresAt,
     capabilities: { downloadMedia: canDownload },
+    evaluationGrants,
     items: collection.items.map((item) => {
       const allowed = new Set(item.allowedFields);
       const revision = item.revision;

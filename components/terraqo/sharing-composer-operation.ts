@@ -8,6 +8,7 @@ export type ComposerOperation = {
   expiresAt: string;
   grantKey: string;
   download?: boolean;
+  evaluationDossierId?: string;
   listOnCv?: boolean;
   workCase?: { id: string; version: number };
   collection?: { id: string; version: number };
@@ -39,20 +40,20 @@ export async function completeComposerOperation(operation: ComposerOperation): P
     await sharingRequest("/api/v1/publication-reviews", post(JSON.stringify({
       collectionId: id, expectedVersion: version,
       ...(operation.destination === "public" ? { listOnCv: true } : {
-        inviteTarget: { email: operation.recipient, expiresAt: operation.expiresAt, download: operation.download ?? false },
+        inviteTarget: { email: operation.recipient, expiresAt: operation.expiresAt, download: operation.download ?? false, ...(operation.evaluationDossierId ? { evaluationDossierId: operation.evaluationDossierId } : {}) },
       }),
     })));
     operation.reviewRequested = true;
     return { text: operation.destination === "public"
       ? "Autorización empresarial solicitada para publicar en tu CV. La selección sigue sin publicarse. Consulta Autorizaciones de publicación y confirma la publicación cuando esté autorizada."
-      : "Autorización empresarial solicitada para este correo, vigencia y acceso de solo lectura. Todavía no se concedió acceso ni se envió correo. Confirma el acceso después de la aprobación.", path: "", awaitingReview: true };
+      : "Autorización empresarial solicitada para este correo, vigencia y permisos seleccionados. Todavía no se concedió acceso ni se envió correo. Confirma el acceso después de la aprobación.", path: "", awaitingReview: true };
   }
   if (operation.destination === "invited") {
     // Freeze both key and body across retries, even after an ambiguous network error.
     await sharingRequest(`/api/v1/share-collections/${encodeURIComponent(id)}/grants`, post(JSON.stringify({
-      expectedVersion: version, inviteEmail: operation.recipient, scopes: operation.download ? ["VIEW_COLLECTION", "DOWNLOAD_MEDIA"] : ["VIEW_COLLECTION"], expiresAt: operation.expiresAt,
+      expectedVersion: version, inviteEmail: operation.recipient, ...(operation.evaluationDossierId ? { evaluationDossierId: operation.evaluationDossierId } : {}), scopes: ["VIEW_COLLECTION", ...(operation.download ? ["DOWNLOAD_MEDIA"] : []), ...(operation.evaluationDossierId ? ["USE_IN_EVALUATION_DOSSIER"] : [])], expiresAt: operation.expiresAt,
     }), operation.grantKey));
-    return { text: "Permiso de lectura guardado. No se envió ningún correo. Comparte el enlace; la persona debe iniciar sesión con el correo autorizado y verificado.", path: `/portal/selecciones/${encodeURIComponent(id)}` };
+    return { text: (operation.evaluationDossierId ? "Uso autorizado en el expediente " + operation.evaluationDossierId + ". " : "") + "Permiso de lectura guardado. No se envió ningún correo. Comparte el enlace; la persona debe iniciar sesión con el correo autorizado y verificado.", path: `/portal/selecciones/${encodeURIComponent(id)}` };
   }
   if (operation.projectionAttempted) {
     // Projection has no idempotency key. Reconcile before retrying; never publish

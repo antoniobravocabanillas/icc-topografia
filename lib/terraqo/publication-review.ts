@@ -1,3 +1,4 @@
+import { EvaluationGrantTargetError, requireEvaluationGrantTarget } from "./evaluation-grant-target";
 import { Prisma } from "@prisma/client";
 import type { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -33,6 +34,7 @@ function requireEnabled() {
 
 export const publicationSourceSelect = {
   id: true,
+  professionalProfileId: true,
   version: true,
   title: true,
   description: true,
@@ -146,6 +148,11 @@ export async function requestPublicationReviews(input: SelectionAudience & {
           "La selección cambió. Recarga antes de solicitar autorización.",
           409,
         );
+      if (input.inviteTarget?.evaluationDossierId) {
+        try { await requireEvaluationGrantTarget(tx, { evaluationDossierId: input.inviteTarget.evaluationDossierId,
+          professionalProfileId: collection.professionalProfileId, inviteEmail: input.inviteTarget.email }); }
+        catch (error) { if (error instanceof EvaluationGrantTargetError) throw new PublicationReviewError(error.message, error.status); throw error; }
+      }
       const workspaceIds = [
         ...new Set(
           collection.items
@@ -375,6 +382,11 @@ export async function decidePublicationReview(input: {
       }
       const collection = await collectionForReview(tx, review.collectionId);
       const reviewed = publicationSnapshotSchema.parse(review.snapshot);
+      if (payload.decision === "APPROVED" && reviewed.inviteTarget?.evaluationDossierId) {
+        try { await requireEvaluationGrantTarget(tx, { evaluationDossierId: reviewed.inviteTarget.evaluationDossierId,
+          professionalProfileId: collection.professionalProfileId, inviteEmail: reviewed.inviteTarget.email }); }
+        catch (error) { if (error instanceof EvaluationGrantTargetError) throw new PublicationReviewError(error.message, error.status); throw error; }
+      }
       const caseScope = reviewed.workCaseScope
         ? await requireCaseScope(tx, collection)
         : undefined;

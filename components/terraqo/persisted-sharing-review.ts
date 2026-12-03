@@ -30,7 +30,7 @@ export function persistedSharingGroups(collection: ResumableCollection, reviews:
   for (const review of reviews.filter(row => row.requestedByMe && row.collectionId === collection.id)) {
     const snapshot = review.snapshot;
     const key = JSON.stringify([review.collectionVersion, snapshot.destination, snapshot.listOnCv === true,
-      snapshot.inviteTarget ? [snapshot.inviteTarget.email, snapshot.inviteTarget.expiresAt, snapshot.inviteTarget.download] : null,
+      snapshot.inviteTarget ? [snapshot.inviteTarget.email, snapshot.inviteTarget.expiresAt, snapshot.inviteTarget.download, snapshot.inviteTarget.evaluationDossierId ?? null] : null,
       snapshot.workCaseScope ?? null]);
     groups.set(key, [...(groups.get(key) ?? []), review]);
   }

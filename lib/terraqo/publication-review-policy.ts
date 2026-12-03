@@ -39,6 +39,7 @@ export const workCaseScopeSchema = z.string().regex(/^[a-f0-9]{64}$/);
 export const inviteTargetSchema = z.object({
   email: z.string().trim().email().transform(email => email.toLowerCase()),
   expiresAt: z.string().datetime(), download: z.boolean(),
+  evaluationDossierId: z.string().min(1).max(160).optional(),
 }).strict();
 export type InviteTarget = z.infer<typeof inviteTargetSchema>;
 export type SelectionAudience = { listOnCv?: boolean; inviteTarget?: InviteTarget };

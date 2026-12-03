@@ -7,7 +7,7 @@ import { createConversationRequest, listConversationRequests } from "../../lib/t
 import type { S24Selection } from "./s24-acceptance";
 
 type ReaderActor = { workspaceId: string; userId: string };
-function createNeed(actor: ReaderActor) {
+export function createNeed(actor: ReaderActor) {
   return createWorkspaceNeed({ ...actor, operationKey: randomUUID(), payload: {
     title: "Nivelación", problem: "Nivelación de control en la zona solicitada.", activities: [],
     requiredTools: [], endorsementNeeded: false, requirements: [{ priority: "REQUIRED", label: "Nivelación" }],

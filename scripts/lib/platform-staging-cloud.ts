@@ -34,7 +34,7 @@ export function stagingCloudEnvironment(source: NodeJS.ProcessEnv, head: string)
   assert.equal(source.DATABASE_URL, environment.DATABASE_URL, "La aplicacion y los fixtures deben usar la misma base aislada.");
   if (source.DIRECT_URL) assert.equal(source.DIRECT_URL, environment.DATABASE_URL, "DIRECT_URL no corresponde al destino aislado.");
   const analysisEnabled = selectedPhase === "b5-enabled";
-  const expectedFlags = analysisEnabled ? platformFlags : selectedPhase === "b1-b3" || (selectedPhase === "s24" || selectedPhase === "s23") ? platformFlags.slice(0, 4) : platformFlags.slice(0, 8);
+  const expectedFlags = analysisEnabled ? platformFlags : selectedPhase === "s24" ? platformFlags.slice(0, 5) : selectedPhase === "b1-b3" || selectedPhase === "s23" ? platformFlags.slice(0, 4) : platformFlags.slice(0, 8);
   assert.equal(environment.TERRAQO_WORKSPACE_PUBLICATION_V1 ?? "false", selectedPhase === "s24" ? "true" : "false", "S24 requires its own isolated phase.");
   assert.equal(environment.TERRAQO_SELECTION_ACCESS_REQUESTS_V1 ?? "false", selectedPhase === "s23" ? "true" : "false", "S23 requires its own isolated phase.");
   assert.equal(environment.PLATFORM_STAGING_ENABLED_FLAGS, expectedFlags.join(","), "Los flags deben coincidir con la fase remota.");

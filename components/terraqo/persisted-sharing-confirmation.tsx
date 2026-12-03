@@ -30,7 +30,7 @@ export function PersistedSharingConfirmation({ collection, reviews }: { collecti
         const key = await persistedConfirmationKey(collection.id, group.version, group.rows);
         operation = { key, grantKey: key, body: "", destination: group.invited ? "invited" : "public",
           collection: { id: collection.id, version: group.version }, recipient: group.target?.email ?? "",
-          expiresAt: group.target?.expiresAt ?? "", download: group.target?.download ?? false,
+          expiresAt: group.target?.expiresAt ?? "", download: group.target?.download ?? false, evaluationDossierId: group.target?.evaluationDossierId,
           listOnCv: group.listOnCv, workCase: group.workCase };
         operations.current.set(group.key, operation);
       }
@@ -52,6 +52,7 @@ export function PersistedSharingConfirmation({ collection, reviews }: { collecti
         {group.target && <dl className="space-y-2 break-words text-slate-700">
           <div><dt className="font-semibold">Correo autorizado</dt><dd>{group.target.email}</dd></div>
           <div><dt className="font-semibold">Fin exacto de la vigencia</dt><dd><time dateTime={group.target.expiresAt}>{new Intl.DateTimeFormat("es-PE", { timeZone: "America/Lima", dateStyle: "medium", timeStyle: "long" }).format(new Date(group.target.expiresAt))}</time><span className="mt-1 block text-xs">{group.target.expiresAt} · No se recalcula al confirmar.</span></dd></div>
+          {group.target.evaluationDossierId && <div><dt className="font-semibold">Expediente autorizado</dt><dd>{group.target.evaluationDossierId}</dd></div>}
           <div><dt className="font-semibold">Permisos autorizados</dt><dd>{group.target.download ? "Ver selección y descargar archivos autorizados" : "Ver selección · Sin descarga"}</dd></div>
         </dl>}
         {!group.invited && <p className="leading-6 text-slate-600">La selección tendrá un enlace público incluso si tu perfil aún no está publicado.{group.listOnCv ? " También aparecerá en tu CV cuando el perfil tenga el CV público." : ""}</p>}

@@ -166,9 +166,15 @@ export const terraqoAccessGrantCreateSchema = z.object({
   expectedVersion: z.number().int().positive(),
   subjectUserId: z.string().cuid().optional(),
   inviteEmail: z.string().trim().email().transform((value) => value.toLowerCase()).optional(),
-  scopes: z.array(z.enum(["VIEW_COLLECTION", "DOWNLOAD_MEDIA"])).min(1).max(2),
+  scopes: z.array(z.enum(["VIEW_COLLECTION", "DOWNLOAD_MEDIA", "USE_IN_EVALUATION_DOSSIER"])).min(1).max(3),
+  evaluationDossierId: z.string().min(1).max(160).optional(),
   expiresAt: z.string().datetime({ offset: true }),
 }).superRefine((value, context) => {
+  if (value.scopes.includes("USE_IN_EVALUATION_DOSSIER") !== Boolean(value.evaluationDossierId)
+    || (value.evaluationDossierId && !value.inviteEmail)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["evaluationDossierId"],
+      message: "El uso en evaluación requiere un expediente concreto y una invitación por correo." });
+  }
   if (Boolean(value.subjectUserId) === Boolean(value.inviteEmail)) {
     context.addIssue({
       code: z.ZodIssueCode.custom,

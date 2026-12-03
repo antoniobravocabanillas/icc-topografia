@@ -26,10 +26,10 @@ export async function cleanupS24(db: PrismaClient, ids: S24Ids) {
   await db.$transaction([
     db.terraqoConversationRequest.deleteMany({ where: { workspaceId: workspace, requesterId: user } }),
     db.terraqoAnalysisJob.deleteMany({ where: { workspaceId: workspace, createdById: user } }),
-    db.terraqoEvaluationDossier.deleteMany({ where: { workspaceId: workspace, createdById: user } }),
-    db.terraqoWorkNeed.deleteMany({ where: { workspaceId: workspace, createdById: user } }),
     db.terraqoPublicationReview.deleteMany({ where: { workspaceId: workspace, requestedById: user } }),
     db.terraqoShareCollection.deleteMany({ where: { createdById: user } }),
+    db.terraqoEvaluationDossier.deleteMany({ where: { workspaceId: workspace, createdById: user } }),
+    db.terraqoWorkNeed.deleteMany({ where: { workspaceId: workspace, createdById: user } }),
     db.terraqoWorklogEntry.deleteMany({ where: { id: worklog, authorId: user } }),
     db.terraqoWorkspace.deleteMany({ where: { id: workspace } }),
     db.verificationToken.deleteMany({ where: { identifier: { in: ids.userIds.map(id => `web-cv-session:${id}`) } } }),

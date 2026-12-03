@@ -150,7 +150,7 @@ export async function listAssignedEvaluations(db: PrismaClient, actorId: string)
           });
           if (!live) continue;
         }
-        const access = await evaluationSourceIsAccessible(tx, actorId, source);
+        const access = await evaluationSourceIsAccessible(tx, actorId, { ...source, dossierId: dossier.id });
         if (!access) continue;
         const visible = (field: string) => access.allowedFields === null || access.allowedFields.includes(field);
         const revision = source.worklogRevision;

@@ -109,18 +109,23 @@ async function requestJson(url: string, init: RequestInit) {
 export function ScopedSharingConsole({
   candidates,
   collections,
+  dossierReference, dossierUseEnabled = false,
   publicationReviewEnabled = false,
   ownerReviews = [],
 }: {
   candidates: Candidate[];
   collections: Collection[];
+  dossierReference?: string;
+  dossierUseEnabled?: boolean;
   publicationReviewEnabled?: boolean;
   ownerReviews?: OwnerSharingReview[];
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [destination, setDestination] = useState<SharingDestination>("private");
+  const [destination, setDestination] = useState<SharingDestination>(dossierReference && dossierUseEnabled ? "invited" : "private");
   const [recipient, setRecipient] = useState("");
+  const [allowDossier, setAllowDossier] = useState(false);
+  const [dossierId, setDossierId] = useState(dossierReference ?? "");
   const [expiryDays, setExpiryDays] = useState("7");
   const [composerLocked, setComposerLocked] = useState(false);
   const [composerAwaitingReview, setComposerAwaitingReview] = useState(false);
@@ -144,6 +149,7 @@ export function ScopedSharingConsole({
   const canCreate = Boolean(
     title.trim().length >= 4 &&
       selectedCandidates.length > 0 && selectedCandidates.length <= 100 &&
+      (destination !== "invited" || !allowDossier || /^[a-zA-Z0-9_-]{1,160}$/.test(dossierId.trim())) &&
       (destination !== "invited" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient.trim())) &&
       selectedCandidates.every((candidate) => selection[candidate.revisionId].fields.length),
   );
@@ -200,6 +206,8 @@ export function ScopedSharingConsole({
     setTitle("");
     setDescription("");
     setRecipient("");
+    setAllowDossier(false);
+    setDossierId("");
     setDestination("private");
     setMessage(null);
   }
@@ -209,6 +217,7 @@ export function ScopedSharingConsole({
     if (!composerOperation.current) composerOperation.current = {
       key: operationKey(), grantKey: operationKey(), destination,
       requestReview: destination !== "private" && publicationReviewEnabled && selectedCandidates.some(candidate => candidate.belongsToCompany),
+      ...(destination === "invited" && allowDossier ? { evaluationDossierId: dossierId.trim() } : {}),
       recipient: recipient.trim().toLowerCase(),
       expiresAt: new Date(Date.now() + Number(expiryDays) * 86_400_000).toISOString(),
       body: JSON.stringify({ title: title.trim(), description: description.trim() || undefined,
@@ -304,7 +313,7 @@ export function ScopedSharingConsole({
                 ["public", "Público", "La selección tendrá un enlace público. También aparecerá en tu CV cuando el perfil tenga el CV público. Solo se mostrarán los campos y archivos autorizados.", Globe2],
                 ["invited", "Personas invitadas", "Solo la persona con el correo autorizado y verificado podrá verla al iniciar sesión.", Users],
               ] as const).map(([value, label, detail, Icon]) => <label key={value} className={`flex min-h-20 cursor-pointer items-center gap-3 rounded-lg border p-3 focus-within:ring-2 focus-within:ring-primary ${destination === value ? "border-sky-400 bg-primary/5" : "border-[#294057]"}`}>
-                <input type="radio" name="sharing-destination" value={value} checked={destination === value} onChange={() => setDestination(value)} className="h-4 w-4 shrink-0 accent-primary" />
+                <input type="radio" name="sharing-destination" value={value} checked={destination === value} onChange={() => { setDestination(value); setAllowDossier(false); }} className="h-4 w-4 shrink-0 accent-primary" />
                 <Icon aria-hidden="true" className="h-5 w-5 shrink-0 text-sky-300" />
                 <span className="min-w-0"><span className="block text-sm font-bold">{label}</span><span className="mt-1 block text-xs leading-5 text-slate-300">{detail}</span></span>
               </label>)}
@@ -342,9 +351,14 @@ export function ScopedSharingConsole({
             </label>
             {destination === "invited" && <div className="mt-4 space-y-4">
               <label className="block text-sm font-semibold">Correo de la persona invitada
-                <input type="email" autoComplete="off" value={recipient} onChange={event => setRecipient(event.target.value)} className="mt-2 min-h-11 w-full rounded-lg border border-[#294057] bg-[#101f30] px-3 outline-none focus:border-sky-400 focus:ring-2 focus:ring-primary/15" aria-describedby="composer-invitation-help" />
+                <input type="email" autoComplete="off" value={recipient} onChange={event => { setRecipient(event.target.value); setAllowDossier(false); }} className="mt-2 min-h-11 w-full rounded-lg border border-[#294057] bg-[#101f30] px-3 outline-none focus:border-sky-400 focus:ring-2 focus:ring-primary/15" aria-describedby="composer-invitation-help" />
               </label>
               <p id="composer-invitation-help" className="text-xs leading-5 text-slate-300">Un correo por selección. El acceso es de solo lectura. El material de empresa requiere autorización para este correo y vigencia antes de conceder acceso. No se envía una invitación por email. Comparte el enlace manualmente.</p>
+              {dossierUseEnabled && <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={allowDossier} onChange={event => setAllowDossier(event.target.checked)} />Permitir usar la selección en un expediente</label>}
+              {allowDossier && <label className="block text-sm">Identificador del expediente facilitado por quien evalúa
+                <input value={dossierId} onChange={event => setDossierId(event.target.value)} maxLength={160} className="mt-2 min-h-11 w-full rounded-lg border border-slate-600 bg-[#101f30] px-3" />
+                <span className="mt-1 block text-xs text-slate-300">Solo se autoriza el uso de esta selección en ese expediente hasta el vencimiento o la revocación.</span>
+              </label>}
               <label className="block text-sm font-semibold">Caducidad del acceso
                 <select value={expiryDays} onChange={event => setExpiryDays(event.target.value)} className="mt-2 min-h-11 w-full rounded-lg border border-[#294057] bg-[#101f30] px-3">
                   <option value="1">1 día</option><option value="7">7 días</option><option value="30">30 días</option>

@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { expect, type BrowserContext } from "@playwright/test";
+import { workspaceAdministrationStagingOrigin } from "./workspace-administration-test-target";
 import { s24BlobFixtures } from "./s24-blob-fixtures.mjs";
 
 export async function checkHostedPublicArchive(db: PrismaClient, anonymous: BrowserContext, origin: URL,
   run: string, ownerId: string, profileId: string, username: string, ownedIds: string[]) {
-  assert.equal(origin.origin, "https://terraqo-platform-staging.netlify.app");
+  assert.equal(origin.origin, workspaceAdministrationStagingOrigin);
   assert.match(ownerId, /^s24-owner-[0-9a-f]{12}$/);
   assert.equal(username, `s24-archive-${run}`);
   const archive = new URL(`/cv/${username}/evidencias`, origin);

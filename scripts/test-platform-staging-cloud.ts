@@ -59,7 +59,7 @@ for (const key of ["AUTH_URL", "NEXT_PUBLIC_SITE_URL", "NEXT_PUBLIC_PORTAL_URL",
 env.DATABASE_URL = env.B5_GATE_DATABASE_URL;
 const target = stagingCloudEnvironment(env, head);
 assert.deepEqual(target.gates, ["b1-b2", "b3"]);
-const s24 = { ...env, PLATFORM_STAGING_CLOUD_PHASE: "s24", PLATFORM_STAGING_CLOUD_CONFIRM: "xbgyiwsojcnxyybpupmp:s24:synthetic-only", TERRAQO_WORKSPACE_PUBLICATION_V1: "true" };
+const s24 = { ...env, TERRAQO_DISCOVERY_NEEDS_V1: "true", PLATFORM_STAGING_ENABLED_FLAGS: platformFlags.slice(0, 5).join(","), PLATFORM_STAGING_CLOUD_PHASE: "s24", PLATFORM_STAGING_CLOUD_CONFIRM: "xbgyiwsojcnxyybpupmp:s24:synthetic-only", TERRAQO_WORKSPACE_PUBLICATION_V1: "true" };
 assert.deepEqual(stagingCloudEnvironment(s24, head).gates, ["s24"]);
 assert.equal(stagingCloudEnvironment(s24, head).environment.TERRAQO_WORKSPACE_PUBLICATION_V1, "true");
 assert.equal(stagingCloudGateEnvironment(stagingCloudEnvironment(s24, head).environment, "s24").TERRAQO_STAGING_MUTATING_TESTS, "xbgyiwsojcnxyybpupmp:s24-http-fixtures");

@@ -1,7 +1,7 @@
 import { verifyInvitedRevocation } from "./lib/s24-invited-revocation";
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
 import { s24BlobRun } from "./lib/s24-blob-fixtures.mjs";
 import { createS24Selection, checkReviewSnapshot, checkPublicSelection, checkReviewMedia, type ReadAs } from "./lib/s24-acceptance";
 import { cleanupS24, s24Baseline } from "./lib/s24-cleanup";
@@ -29,6 +29,7 @@ function confirmedTarget() {
       "TERRAQO_WORK_CASES_V1",
       "TERRAQO_SCOPED_SHARING_V1",
       "TERRAQO_SCOPED_ENDORSEMENTS_V1",
+      "TERRAQO_DISCOVERY_NEEDS_V1",
     ],
   );
   const origin = new URL(process.env.TEST_PLATFORM_STAGING_URL ?? "");
@@ -163,25 +164,66 @@ async function main() {
       }
       return new Response(new Uint8Array(await result.body()), { status: result.status(), headers: result.headers() });
     };
-    const { checkHostedPublicArchive } = await import("./lib/hosted-public-archive");
-    await checkHostedPublicArchive(prisma, anonymous, origin, blobRun, owner.id, owner.terraqoProfessionalProfile.id,
-      `s24-archive-${blobRun}`, worklogIds);
     const selection = await createS24Selection(prisma, { runId: blobRun, ownerId: owner.id, workspaceId: workspaceA.id,
       profileId: owner.terraqoProfessionalProfile.id, worklogIds });
     const { collection } = selection;
     const publicationUrl = new URL(`/api/v1/share-collections/${collection.id}/projection`, origin).href;
-    const first = await ownerContext.request.post(reviewsUrl, { headers, data: { collectionId: collection.id, expectedVersion: 1 } });
+    // The dossier must rely solely on the invited grant before public disclosure.
+    const { createNeed } = await import("./lib/s24-readers");
+    const { listEvaluationDossiers } = await import("../lib/terraqo/discovery-needs");
+    const actor = { userId: reviewer.id, workspaceId: workspaceA.id };
+    const need = await createNeed(actor);
+    const dossier = await prisma.terraqoEvaluationDossier.create({ data: {
+      workspaceId: actor.workspaceId, createdById: actor.userId, professionalProfileId: collection.professionalProfileId,
+      needRevisionId: need.currentRevisionId!, operationKey: randomUUID(), operationFingerprint: randomUUID(),
+    } });
+    const endpoint = new URL(`/api/v1/evaluation-dossiers/${dossier.id}/sources`, origin).href;
+    const revisionIds = selection.records.map(record => record.revisionId);
+    const dossierState = async () => (await listEvaluationDossiers(actor)).find(row => row.id === dossier.id)!;
+    const { reviewId: invitedReviewId, evidence: invitedEvidence } = await verifyInvitedRevocation({
+      prisma, origin, selection, recipientEmail: emails[1], read, ownerContext, reviewerContext, evaluationDossierId: dossier.id,
+      duringGrant: async grantId => {
+        const data = { grantId, worklogRevisionIds: revisionIds };
+        const attach = (ctx: typeof reviewerContext, key: string) => ctx.request.post(endpoint, {
+          headers: { ...headers, "Idempotency-Key": key }, data,
+        });
+        assert.ok([403, 404].includes((await attach(strangerContext, randomUUID())).status()));
+        const key = randomUUID();
+        assert.ok([200, 201].includes((await attach(reviewerContext, key)).status()));
+        assert.equal((await attach(reviewerContext, key)).status(), 200);
+        const active = await dossierState();
+        assert.equal(active.sources.length, 2);
+        for (const source of active.sources) {
+          assert.equal(source.accessReferenceId, grantId);
+          assert.equal("title" in source.worklogRevision, false);
+        }
+        return async () => {
+          const withdrawn = await dossierState();
+          assert.deepEqual(withdrawn.sources, []);
+          assert.equal(withdrawn.revokedSourceCount, 2);
+          assert.ok([403, 404].includes((await attach(reviewerContext, key)).status()));
+        };
+      },
+    });
+    await mkdir("output/s24-staging-blobs", { recursive: true });
+    await writeFile("output/s24-staging-blobs/invited-" + blobRun + ".json", JSON.stringify({runId: blobRun, evidence: invitedEvidence, selectedHashes: selection.records.map(r => createHash("sha256").update(r.selected.bytes).digest("hex"))}, null, 2));
+    console.log("PASS S24 invited: selected bytes matched, exclusions denied, same grant and URLs denied after UI revocation before expiry.");
+    const { checkHostedPublicArchive } = await import("./lib/hosted-public-archive");
+    await checkHostedPublicArchive(prisma, anonymous, origin, blobRun, owner.id, owner.terraqoProfessionalProfile.id,
+      `s24-archive-${blobRun}`, worklogIds);
+    const { version: publicReviewVersion } = await prisma.terraqoShareCollection.findUniqueOrThrow({ where: { id: collection.id }, select: { version: true } });
+    const first = await ownerContext.request.post(reviewsUrl, { headers, data: { collectionId: collection.id, expectedVersion: publicReviewVersion } });
     assert.equal(first.status(), 200);
     const [stale] = await jsonData<Array<{ id: string; scopeHash: string }>>(first);
     await prisma.terraqoShareCollection.update({ where: { id: collection.id }, data: { version: { increment: 1 } } });
     assert.equal((await reviewerContext.request.patch(reviewsUrl, { headers, data: { reviewId: stale.id,
       payload: { decision: "APPROVED", confirmed: true, scopeHash: stale.scopeHash } } })).status(), 409);
-    assert.equal((await ownerContext.request.post(reviewsUrl, { headers, data: { collectionId: collection.id, expectedVersion: 1 } })).status(), 409);
-    assert.equal((await ownerContext.request.post(publicationUrl, { data: { expectedVersion: 1 } })).status(), 409);
+    assert.equal((await ownerContext.request.post(reviewsUrl, { headers, data: { collectionId: collection.id, expectedVersion: publicReviewVersion } })).status(), 409);
+    assert.equal((await ownerContext.request.post(publicationUrl, { data: { expectedVersion: publicReviewVersion } })).status(), 409);
     assert.equal((await prisma.terraqoPublicationReview.findUniqueOrThrow({ where: { id: stale.id } })).decision, "PENDING");
     for (const { selected } of selection.records)
       assert.equal((await read("reviewer", `/api/v1/publication-reviews/${stale.id}/media/${selected.id}`)).status, 404);
-    const requested = await ownerContext.request.post(reviewsUrl, { headers, data: { collectionId: collection.id, expectedVersion: 2 } });
+    const requested = await ownerContext.request.post(reviewsUrl, { headers, data: { collectionId: collection.id, expectedVersion: publicReviewVersion + 1 } });
     assert.equal(requested.status(), 200);
     const [review] = await jsonData<Array<{ id: string; scopeHash: string }>>(requested);
     assert.ok(review);
@@ -195,12 +237,12 @@ async function main() {
     assert.deepEqual(await jsonData(await strangerContext.request.get(reviewsUrl)), []);
     const approval = { reviewId: review.id, payload: { decision: 'APPROVED', confirmed: true, scopeHash: review.scopeHash } };
     assert.equal((await strangerContext.request.patch(reviewsUrl, { headers, data: approval })).status(), 403);
-    const premature = await ownerContext.request.post(publicationUrl, { data: { expectedVersion: 2 } });
+    const premature = await ownerContext.request.post(publicationUrl, { data: { expectedVersion: publicReviewVersion + 1 } });
     assert.equal(premature.status(), 409, 'Missing approval must deny publication');
     const page = await reviewerContext.newPage();
     await page.goto(new URL('/admin/publicaciones', origin).toString(), { waitUntil: 'domcontentloaded' });
     await page.getByRole('heading', { name: 'Autorizaciones de publicación', exact: true }).waitFor();
-    await page.getByRole('button').filter({ hasText: 'Selección de prueba S24' }).filter({ hasText: /versión 2/i }).click();
+    await page.getByRole('button').filter({ hasText: 'Selección de prueba S24' }).filter({ hasText: new RegExp(`versión ${publicReviewVersion + 1}\\b`, 'i') }).click();
     assert.equal(new URL(page.url()).origin, origin.origin);
     const approve = page.getByRole('button', { name: 'Autorizar selección', exact: true });
     assert.equal(await approve.isEnabled(), false);
@@ -229,17 +271,12 @@ async function main() {
     await approve.click();
     assert.equal((await decision).status(), 200);
     assert.equal(await prisma.terraqoPublicProjection.count({ where: { collectionId: collection.id } }), 0, 'Approval must not publish');
-    const publication = await ownerContext.request.post(publicationUrl, { data: { expectedVersion: 2 } });
+    const publication = await ownerContext.request.post(publicationUrl, { data: { expectedVersion: publicReviewVersion + 1 } });
     assert.equal(publication.status(), 200);
     const { slug, id: projectionId } = await jsonData<{ slug: string; id: string }>(publication);
     await prisma.terraqoWorklogEntry.update({ where: { id: worklogIds[0]! }, data: { locationLabel: "Cambio posterior" } });
     await checkPublicSelection(read, slug, selection);
     await checkReviewMedia(read, review.id, selection);
-    const { checkGrantDossier } = await import("./lib/s24-readers");
-    const { reviewId: invitedReviewId } = await verifyInvitedRevocation({
-      prisma, origin, selection, recipientEmail: emails[1], read, ownerContext, reviewerContext,
-      duringGrant: grantId => checkGrantDossier({ userId: reviewer.id, workspaceId: workspaceA.id }, selection, grantId),
-    });
     const { checkActiveReaders } = await import("./lib/s24-readers");
     const checkWithdrawnReaders = await checkActiveReaders({ userId: reviewer.id, workspaceId: workspaceA.id,
       profileId: owner.terraqoProfessionalProfile.id, ownerId: owner.id, selection, projectionId });

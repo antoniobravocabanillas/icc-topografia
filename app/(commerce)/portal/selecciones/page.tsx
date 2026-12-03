@@ -13,7 +13,9 @@ import { listShareCollections } from "@/lib/terraqo/scoped-sharing";
 
 export const dynamic = "force-dynamic";
 
-export default async function SelectionsPage() {
+export default async function SelectionsPage({ searchParams }: { searchParams: Promise<{ expediente?: string | string[] }> }) {
+  const { expediente } = await searchParams;
+  const dossierReference = typeof expediente === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(expediente) ? expediente : undefined;
   if (process.env.TERRAQO_SCOPED_SHARING_V1 !== "true") notFound();
   const { session, profile } = await requireProfessionalPortal();
   const [revisions, collections] = await Promise.all([
@@ -79,7 +81,7 @@ export default async function SelectionsPage() {
     <div className="space-y-8">
       <PortalPageHeading eyebrow="Privacidad y alcance" title="Selecciones compartidas" description="Construye una vista precisa de tu trayectoria, decide campo por campo y revoca el acceso cuando quieras. Una selección nace privada." />
       {selectionAccessRequestsEnabled() ? <SelectionAccessInbox requests={accessRequests} /> : null}
-      <ScopedSharingConsole
+      <ScopedSharingConsole dossierReference={dossierReference} dossierUseEnabled={process.env.TERRAQO_DISCOVERY_NEEDS_V1 === 'true' && publicationReviewEnabled()}
         publicationReviewEnabled={publicationReviewEnabled()}
         ownerReviews={ownerReviews}
         candidates={revisions.map((revision) => ({ revisionId: revision.id, title: revision.title, summary: revision.summary, outcome: revision.outcome, contributionRole: revision.contributionRole, responsibilities: revision.responsibilities, methods: revision.methods, tools: revision.tools, occurredAt: revision.worklog.occurredAt.toISOString(), locationLabel: revision.worklog.locationLabel, mediaCount: revision.worklog.media.length, belongsToCompany: Boolean(revision.worklog.workspaceId), previewMediaIds: revision.worklog.media.every(file => file.contentType === "image/webp") ? revision.worklog.media.map(file => file.id) : [] }))}

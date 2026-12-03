@@ -13,6 +13,7 @@ export async function verifyInvitedRevocation(input: {
   origin: URL;
   selection: S24Selection;
   recipientEmail: string;
+  evaluationDossierId: string;
   read: ReadAs;
   ownerContext: BrowserContext;
   reviewerContext: BrowserContext;
@@ -36,7 +37,7 @@ export async function verifyInvitedRevocation(input: {
   const headers = { Origin: origin.origin };
   const reviewsUrl = new URL("/api/v1/publication-reviews", origin).href;
   const ttl = new Date(Date.now() + 3600000).toISOString();
-  const target = { email: recipientEmail, expiresAt: ttl, download: true };
+  const target = { email: recipientEmail, expiresAt: ttl, download: true, evaluationDossierId: input.evaluationDossierId };
   const reviewReq = await ownerContext.request.post(reviewsUrl, {
     headers,
     data: {
@@ -71,7 +72,8 @@ export async function verifyInvitedRevocation(input: {
       inviteEmail: target.email,
       expiresAt: ttl,
       expectedVersion: version,
-      scopes: ["VIEW_COLLECTION", "DOWNLOAD_MEDIA"],
+      scopes: ["VIEW_COLLECTION", "DOWNLOAD_MEDIA", "USE_IN_EVALUATION_DOSSIER"],
+      evaluationDossierId: input.evaluationDossierId,
     },
   });
   assert.equal(issued.status(), 201);

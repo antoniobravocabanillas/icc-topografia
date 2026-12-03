@@ -126,7 +126,7 @@ function ReviewDetail({
           {review.snapshot.title}
         </h3>
         {review.snapshot.listOnCv && <p>Destino: selección visible en el CV público del profesional.</p>}
-        {review.snapshot.inviteTarget && <p>Acceso de {review.snapshot.inviteTarget.email} hasta {new Date(review.snapshot.inviteTarget.expiresAt).toLocaleString("es-PE", {timeZone: "America/Lima"})} (hora de Perú). {review.snapshot.inviteTarget.download ? "Incluye descarga." : "Solo lectura."}</p>}
+        {review.snapshot.inviteTarget && <p>Acceso de {review.snapshot.inviteTarget.email} hasta {new Date(review.snapshot.inviteTarget.expiresAt).toLocaleString("es-PE", {timeZone: "America/Lima"})} (hora de Perú). {review.snapshot.inviteTarget.download ? "Incluye descarga." : "Lectura sin descarga."} {review.snapshot.inviteTarget.evaluationDossierId && `Uso en expediente: ${review.snapshot.inviteTarget.evaluationDossierId}.`}</p>}
         {review.snapshot.workCaseScope && <p className="mt-3 font-semibold text-slate-800">
           También se solicita presentar estas bitácoras como trabajo agrupado en el CV público del profesional.
         </p>}

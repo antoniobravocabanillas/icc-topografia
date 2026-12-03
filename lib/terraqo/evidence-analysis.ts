@@ -1,3 +1,4 @@
+import { privateEvaluationSourcePolicy } from "./evaluation-private-source";
 import { standalonePublicWorklogWhere } from "./public-cv";
 import { publicationReviewEnabled } from "./publication-review";
 import { readPublicationSource, publicSelectionPolicyWhere } from "./publication-projection";
@@ -353,6 +354,7 @@ export async function runEvidenceAnalysisProviderProbe(input: {
 }
 
 type JobSourceRecord = {
+  dossierId?: string;
   evaluationSourceId: string;
   worklogRevisionId: string;
   contentHash: string;
@@ -408,13 +410,15 @@ export async function authorizedSourceProjection(actorId: string, source: JobSou
     if (!item) return null;
     pinnedFields = item.fields;
     allowedFields = Object.keys(item.fields).filter((field): field is z.infer<typeof sourceFieldSchema> => sourceFieldSchema.safeParse(field).success);
+  } else if (source.accessKind === "PRIVATE_GRANT") {
+    const access = await privateEvaluationSourcePolicy(client, actorId, source);
+    if (!access) return null;
+    allowedFields = (access.allowedFields ?? []).filter((field): field is z.infer<typeof sourceFieldSchema> => sourceFieldSchema.safeParse(field).success);
   } else {
     const item = await client.terraqoShareCollectionItem.findFirst({
       where: {
         revisionId: revision.id,
-        collection: source.accessKind === "PUBLIC_SELECTION"
-          ? { lifecycle: { not: "ARCHIVED" }, publicProjection: { id: source.accessReferenceId ?? "", ...publicSelectionPolicyWhere() } }
-          : { lifecycle: { not: "ARCHIVED" }, grants: { some: { id: source.accessReferenceId ?? "", subjectUserId: actorId, lifecycle: "ACTIVE", revokedAt: null, expiresAt: { gt: new Date() }, scopes: { has: "VIEW_COLLECTION" } } } },
+        collection: { lifecycle: { not: "ARCHIVED" }, publicProjection: { id: source.accessReferenceId ?? "", ...publicSelectionPolicyWhere() } },
       },
       select: { allowedFields: true },
     });
@@ -564,6 +568,7 @@ export async function queueEvidenceAnalysisJob(input: {
       }
     }
     const sourceRecords = dossier.sources.map((source) => ({
+      dossierId: dossier.id,
       evaluationSourceId: source.id,
       worklogRevisionId: source.worklogRevisionId,
       contentHash: source.worklogRevision.contentHash,
@@ -667,6 +672,7 @@ async function runAnalysisAttempt(jobId: string) {
     return false;
   }
   const runtimeSources = job.sources.map((source) => ({
+    dossierId: job.dossierId,
     evaluationSourceId: source.evaluationSourceId,
     worklogRevisionId: source.worklogRevisionId,
     contentHash: source.contentHash,
@@ -803,6 +809,7 @@ export async function getEvidenceAnalysisJob(input: { actorId: string; workspace
   if (!job) throw new EvidenceAnalysisError("JOB_NOT_FOUND", "Análisis no disponible.", 404);
   if (job.status === "SOURCE_REVOKED") return publicJob(job, []);
   const sourceRecords = job.sources.map((source) => ({
+    dossierId: job.dossierId,
     evaluationSourceId: source.evaluationSourceId,
     worklogRevisionId: source.worklogRevisionId,
     contentHash: source.contentHash,
