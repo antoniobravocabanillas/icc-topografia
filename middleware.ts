@@ -75,9 +75,9 @@ export async function middleware(request: NextRequest) {
   const mode = process.env.TERRAQO_CAPABILITY_MODE;
   if (mode === "web" || mode === "service") {
     const url = request.nextUrl;
-    const deny = () => new NextResponse(null, {status: 404, headers: {"cache-control":"private, no-store"}});
+    const deny = (reason = "route") => new NextResponse(null, {status: 404, headers: {"cache-control":"private, no-store", ...(mode === "service" && url.pathname === "/api/health" ? {"x-terraqo-capability-check":"middleware-"+reason} : {})}});
     const expected = mode === "web" ? webOrigin : serviceOrigin;
-    if (url.hostname !== new URL(expected).hostname || !safeQuery(url) || request.headers.has("next-action")) return deny();
+    if (url.hostname !== new URL(expected).hostname || !safeQuery(url) || request.headers.has("next-action")) return deny("origin-or-operation");
     const op = operationFor(request.method, url.pathname);
     if (mode === "web") {
       if (request.method === "GET" && isPublicAsset(url.pathname)) return NextResponse.next();
@@ -93,9 +93,9 @@ export async function middleware(request: NextRequest) {
       if (!op || op.startsWith("view.")) return deny();
       const timestamp = request.headers.get("x-terraqo-signed-at") ?? "";
       const key = process.env.TERRAQO_CAPABILITY_TRANSPORT_KEY ?? "";
-      if (!/^\d{13}$/.test(timestamp) || Math.abs(Date.now()-Number(timestamp)) > 30000 || !/^[a-f0-9]{64}$/.test(key)) return deny();
+      if (!/^\d{13}$/.test(timestamp) || Math.abs(Date.now()-Number(timestamp)) > 30000 || !/^[a-f0-9]{64}$/.test(key)) return deny("time-or-config");
       const body = await boundedBody(request.clone());
-      if (!body || !isValidSignature(request.headers.get("x-terraqo-signature") ?? "", await requestSignature(key,op,timestamp,request,body))) return deny();
+      if (!body || !isValidSignature(request.headers.get("x-terraqo-signature") ?? "", await requestSignature(key,op,timestamp,request,body))) return deny("signature");
     }
   }
   const host = requestHost(request);
