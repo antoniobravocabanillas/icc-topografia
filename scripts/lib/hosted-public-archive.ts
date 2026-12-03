@@ -19,6 +19,8 @@ export async function checkHostedPublicArchive(db: PrismaClient, anonymous: Brow
   const verify = expect.configure({ timeout: 45_000 });
   const page = await anonymous.newPage();
   page.setDefaultTimeout(45_000);
+  const pageErrors: string[] = [];
+  page.on("pageerror", error => pageErrors.push(error.name));
   try {
     await db.$transaction([
       db.terraqoWorklogEntry.create({ data: {
@@ -38,6 +40,18 @@ export async function checkHostedPublicArchive(db: PrismaClient, anonymous: Brow
     console.log(`S10_LIST ${response.status()} ${Number(payload?.data?.scopeCounts?.records ?? -1)}`);
     assert.equal(response.status(), 200);
     assert.equal(payload.data.scopeCounts.records, 2);
+    const rangeUrl = new URL(listUrl);
+    rangeUrl.searchParams.delete("period");
+    rangeUrl.searchParams.set("from", "2026-10-27");
+    rangeUrl.searchParams.set("to", "2026-10-28");
+    async function checkRange(response: { status(): number; json(): Promise<{ data?: { scopeCounts?: { records?: number }; items?: { id: string }[] } } | null> }, source: "api" | "browser", width: number) {
+      const data = (await response.json().catch(() => null))?.data;
+      console.log(`S10_RANGE ${source} ${width} ${response.status()} ${Number(data?.scopeCounts?.records ?? -1)}`);
+      assert.equal(response.status(), 200);
+      assert.equal(data?.scopeCounts?.records, 1);
+      assert.deepEqual(data?.items?.map(item => item.id), [ids[0]]);
+    }
+    await checkRange(await anonymous.request.get(rangeUrl.href), "api", 0);
     const monthUrl = new URL(listUrl);
     monthUrl.pathname += "/activity";
     monthUrl.searchParams.delete("period");
@@ -69,7 +83,27 @@ export async function checkHostedPublicArchive(db: PrismaClient, anonymous: Brow
       await page.getByRole("button", { name: "2026-10-27: 0 registros públicos", exact: true }).click();
       assert.equal(page.url(), archive.href);
       await verify(page.getByRole("heading", { name: later, exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "Aplicar fechas", exact: true }).click();
+      await verify(page.getByLabel("Desde", { exact: true })).toHaveValue("2026-10-27");
+      await verify(page.getByLabel("Hasta", { exact: true })).toHaveValue("2026-10-28");
+      const applied = page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === listUrl.pathname && url.searchParams.get("from") === "2026-10-27"
+          && url.searchParams.get("to") === "2026-10-28";
+      });
+      try {
+        await Promise.all([applied.then(response => checkRange(response, "browser", width)),
+          page.getByRole("button", { name: "Aplicar fechas", exact: true }).click()]);
+      } catch (error) {
+        const formState = await page.getByRole("button", { name: "Aplicar fechas", exact: true }).evaluate(button => {
+          const form = (button as HTMLButtonElement).form;
+          return { valid: form?.checkValidity(), invalidInputs: form ? Array.from(form.querySelectorAll<HTMLInputElement>("input:invalid, select:invalid"))
+            .map(input => input.getAttribute("aria-label") || input.labels?.[0]?.textContent?.trim() || input.type) : [] };
+        });
+        console.log(`S10_RANGE_FAILURE ${JSON.stringify({ width, search: new URL(page.url()).search,
+          ...formState, pageErrors, alerts: await page.getByRole("alert").allTextContents() })}`);
+        throw error;
+      }
+      await verify(page).toHaveURL(new URL(`?from=2026-10-27&to=2026-10-28`, archive).href);
       await verify(page.getByText("1 bitácora en este resultado", { exact: true })).toBeVisible();
       const filtered = new URL(page.url());
       assert.equal(filtered.searchParams.get("from"), "2026-10-27");

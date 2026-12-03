@@ -42,6 +42,10 @@ try {
           return route.fulfill({
             json: { data: { days: [{ date: "2026-10-28", count: 2 }] } },
           });
+        if (url.searchParams.get("from") === "2026-10-27" && url.searchParams.get("to") === "2026-10-28")
+          return route.fulfill({ json: { data: {
+            items: [item(1)], projects: [], page: { hasMore: false, nextCursor: null }, scopeCounts: { records: 1 },
+          } } });
         const q = url.searchParams.get("q");
         const cursor = url.searchParams.get("cursor");
         if (q === "paginado") {
@@ -113,11 +117,13 @@ try {
     const beforeDates = page.url();
     const requestCount = requests.length;
     await end.click();
-    await page.getByRole("button", { name: "2026-10-26: 0 registros públicos", exact: true }).click();
+    await page.getByRole("button", { name: "2026-10-27: 0 registros públicos", exact: true }).click();
     assert.equal(page.url(), beforeDates, "Draft dates must not change the URL");
     assert.equal(requests.length, requestCount, "Draft dates must not reload activity or results");
     await page.getByRole("button", { name: "Aplicar fechas", exact: true }).click();
-    await expect(page).toHaveURL(/from=2026-10-26.*to=2026-10-28/);
+    await expect(page).toHaveURL(/from=2026-10-27.*to=2026-10-28/);
+    await expect(page.getByText("1 bit\u00e1cora en este resultado", { exact: true })).toBeVisible();
+    assert.equal(requests.at(-1).searchParams.get("period"), null, "Explicit date ranges must not request all time");
     await page.getByRole("button", { name: /^Quitar periodo:/ }).click();
     await expect(page).toHaveURL(beforeDates);
     await page.getByRole("button", { name: "Lista", exact: true }).click();

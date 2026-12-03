@@ -244,7 +244,12 @@ async function main() {
     const page = await reviewerContext.newPage();
     await page.goto(new URL('/admin/publicaciones', origin).toString(), { waitUntil: 'domcontentloaded' });
     await page.getByRole('heading', { name: 'Autorizaciones de publicación', exact: true }).waitFor();
-    await page.getByRole('button').filter({ hasText: 'Selección de prueba S24' }).filter({ hasText: new RegExp(`versión ${publicReviewVersion + 1}\\b`, 'i') }).click();
+    // Match each visible field independently: adjacent status text can otherwise
+    // join the version number and defeat a word-boundary match on the button.
+    await page.getByRole('button')
+      .filter({ has: page.getByText(collection.title, { exact: true }) })
+      .filter({ has: page.getByText(`S24 Workspace A ${suffix} · Versión ${publicReviewVersion + 1}`, { exact: true }) })
+      .click();
     assert.equal(new URL(page.url()).origin, origin.origin);
     const approve = page.getByRole('button', { name: 'Autorizar selección', exact: true });
     assert.equal(await approve.isEnabled(), false);
