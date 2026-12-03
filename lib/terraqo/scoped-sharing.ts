@@ -316,7 +316,7 @@ export async function createCollectionGrant(input: {
       data: { version: { increment: 1 }, lifecycle: "ACTIVE" },
     });
     return { ...created, replayed: false };
-  }, { isolationLevel: "Serializable" });
+  }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 20_000 });
 
   return {
     grant: {
@@ -651,7 +651,7 @@ export async function getGrantedCollection(input: {
       if (revisionIds.length) result.push({ id: authorized.id, evaluationDossierId: candidate.evaluationDossierId, revisionIds });
     }
     return result;
-  }, { isolationLevel: "RepeatableRead" });
+  }, { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 20_000 });
   return {
     title: collection.title,
     description: collection.description,
