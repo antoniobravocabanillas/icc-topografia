@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  ...(["web","service"].includes(process.env.TERRAQO_CAPABILITY_MODE ?? "") ? { env: { TERRAQO_CAPABILITY_MODE: process.env.TERRAQO_CAPABILITY_MODE! } } : {}),
+  ...(process.env.TERRAQO_CAPABILITY_MODE === "service" ? { pageExtensions: ["capability.ts"] } : {}),
   outputFileTracingIncludes: {
     "/api/quotes/[id]/pdf": ["./public/fonts/noto-sans/noto-sans.ttf"],
     "/api/terraqo/experience-evidence/uploads": ["./node_modules/@img/sharp-wasm32/lib/*.wasm"],

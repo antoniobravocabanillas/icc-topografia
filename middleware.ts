@@ -1,3 +1,4 @@
+import { boundedBody, isValidSignature, operationFor, requestSignature, safeQuery, webOrigin, serviceOrigin, isPublicAsset } from "./lib/capability/transport";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
@@ -70,7 +71,33 @@ function rewrite(request: NextRequest, pathname: string, surface: string) {
   return secure(response, request);
 }
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
+  const mode = process.env.TERRAQO_CAPABILITY_MODE;
+  if (mode === "web" || mode === "service") {
+    const url = request.nextUrl;
+    const deny = () => new NextResponse(null, {status: 404, headers: {"cache-control":"private, no-store"}});
+    const expected = mode === "web" ? webOrigin : serviceOrigin;
+    if (url.hostname !== new URL(expected).hostname || !safeQuery(url) || request.headers.has("next-action")) return deny();
+    const op = operationFor(request.method, url.pathname);
+    if (mode === "web") {
+      if (request.method === "GET" && isPublicAsset(url.pathname)) return NextResponse.next();
+      if (!op || op.startsWith("dto.")) return deny();
+      if (!op.startsWith("view.")) {
+        const rewritten = url.clone();
+        rewritten.pathname = "/api/internal/capability-forward";
+        const forwarded = new Headers(request.headers);
+        forwarded.set("x-terraqo-forward-path", url.pathname);
+        return NextResponse.rewrite(rewritten, {request:{headers:forwarded}});
+      }
+    } else {
+      if (!op || op.startsWith("view.")) return deny();
+      const timestamp = request.headers.get("x-terraqo-signed-at") ?? "";
+      const key = process.env.TERRAQO_CAPABILITY_TRANSPORT_KEY ?? "";
+      if (!/^\d{13}$/.test(timestamp) || Math.abs(Date.now()-Number(timestamp)) > 30000 || !/^[a-f0-9]{64}$/.test(key)) return deny();
+      const body = await boundedBody(request.clone());
+      if (!body || !isValidSignature(request.headers.get("x-terraqo-signature") ?? "", await requestSignature(key,op,timestamp,request,body))) return deny();
+    }
+  }
   const host = requestHost(request);
   const { pathname } = request.nextUrl;
 

@@ -1,13 +1,8 @@
+import { publicView } from "@/lib/capability/public-view-client";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PublicCVPage } from "@/components/terraqo/public-cv";
-import { publicCvProfileSelect, redactPrivateProjects, publishedCvProfileWhere } from "@/lib/terraqo/public-cv";
-import { getPublicCvSeoProfile, publicCvJsonLd, publicCvSeoFacts } from "@/lib/terraqo/public-cv-seo";
-import { prisma } from "@/lib/prisma";
-import { listedCvSelections } from "@/lib/terraqo/publication-projection";
-import { publicWorkCaseCards } from "@/lib/terraqo/public-work-case";
 import { absoluteUrl } from "@/lib/utils";
-import { declaredAvailabilityDate } from "@/lib/terraqo/professional-availability";
 
 type PublicCvPageProps = {
   params: Promise<{ username: string }>;
@@ -18,7 +13,7 @@ export const revalidate = 0;
 
 export async function generateMetadata({ params }: PublicCvPageProps): Promise<Metadata> {
   const { username } = await params;
-  const profile = await getPublicCvSeoProfile(username);
+  const profile = await publicView("seo",username);
   const canonical = absoluteUrl(`/cv/${username}`);
 
   if (!profile) {
@@ -30,8 +25,8 @@ export async function generateMetadata({ params }: PublicCvPageProps): Promise<M
     };
   }
 
-  const facts = publicCvSeoFacts(profile, username);
-  const socialImage = absoluteUrl(`/cv/${username}/opengraph-image?v=${profile.updatedAt.getTime()}`);
+  const facts = profile.facts;
+  const socialImage = absoluteUrl(`/cv/${username}/opengraph-image?v=${profile.updated}`);
   const title = `${facts.name} — ${facts.headline} | Terraqo`;
   const nameParts = facts.name.split(/\s+/).filter(Boolean);
 
@@ -85,23 +80,10 @@ export async function generateMetadata({ params }: PublicCvPageProps): Promise<M
 
 export default async function PublicCvRoute({ params }: PublicCvPageProps) {
   const { username } = await params;
-  const [profile, seoProfile, cases] = await Promise.all([
-    prisma.terraqoProfessionalProfile.findUnique({
-      where: publishedCvProfileWhere(username),
-      select: publicCvProfileSelect
-    }),
-    getPublicCvSeoProfile(username),
-    publicWorkCaseCards(username, 2)
-  ]);
-
-  if (!profile) notFound();
-  const [selections, availabilityUpdatedAt] = await Promise.all([
-    listedCvSelections(prisma, profile.id),
-    declaredAvailabilityDate(profile),
-  ]);
-
-  const canonical = absoluteUrl(`/cv/${username}`);
-  const jsonLd = seoProfile ? publicCvJsonLd(seoProfile, username, canonical) : null;
+  const [data, seo] = await Promise.all([publicView("summary",username), publicView("seo",username)]);
+  if (!data) notFound();
+  const {profile,cases,selections,availabilityUpdatedAt} = data;
+  const jsonLd = seo?.jsonLd;
 
   return (
     <>
@@ -111,7 +93,7 @@ export default async function PublicCvRoute({ params }: PublicCvPageProps) {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
         />
       ) : null}
-      <PublicCVPage profile={redactPrivateProjects(profile)} cases={cases.cards} selections={selections} availabilityUpdatedAt={availabilityUpdatedAt} />
+      <PublicCVPage profile={profile} cases={cases} selections={selections} availabilityUpdatedAt={availabilityUpdatedAt} />
     </>
   );
 }

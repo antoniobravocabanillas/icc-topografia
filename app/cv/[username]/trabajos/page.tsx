@@ -1,13 +1,11 @@
+import { publicView } from "@/lib/capability/public-view-client";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   WorkCaseCards,
   WorkCaseCardAccess,
 } from "@/components/terraqo/public-cv-work-cases";
-import { publicWorkCaseCards } from "@/lib/terraqo/public-work-case";
 import { publicWorkCaseListHref } from "@/lib/terraqo/public-cv-permalink";
-import { publishedCvProfileWhere } from "@/lib/terraqo/public-cv";
-import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 export default async function WorkList({
@@ -24,14 +22,9 @@ export default async function WorkList({
     (typeof after !== "string" || !/^[a-zA-Z0-9_-]{1,160}$/.test(after))
   )
     notFound();
-  if (
-    !(await prisma.terraqoProfessionalProfile.findUnique({
-      where: publishedCvProfileWhere(username),
-      select: { id: true },
-    }))
-  )
-    notFound();
-  const { cards, hasMore } = await publicWorkCaseCards(username, 12, after);
+  const data = await publicView("cases", username, after);
+  if (!data) notFound();
+  const { cards, hasMore } = data;
   return (
     <main className="min-h-screen bg-[#07111f] px-4 py-8 text-white">
       <div className="mx-auto max-w-4xl">

@@ -53,7 +53,11 @@ function createPrismaClient(): PrismaClient {
 }
 
 export const prisma =
-  globalForPrisma.prisma ??
+  process.env.TERRAQO_CAPABILITY_MODE === "web"
+    ? new Proxy({} as PrismaClient, {
+        get() { throw new Error("Direct database access is disabled in the isolated web application"); }
+      })
+    : globalForPrisma.prisma ??
   createPrismaClient();
 
 globalForPrisma.prisma = prisma;

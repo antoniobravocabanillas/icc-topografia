@@ -1,3 +1,4 @@
+import { publicView } from "@/lib/capability/public-view-client";
 import { notFound } from "next/navigation";
 import { PublicCVSectionPage, isPublicCvSection } from "@/components/terraqo/public-cv";
 import { publicCvArchiveProfileSelect, publicCvProfileSelect, redactPrivateProjects, publishedCvProfileWhere } from "@/lib/terraqo/public-cv";
@@ -30,7 +31,7 @@ export async function generateMetadata({ params }: PublicCvSectionPageProps) {
     });
   }
 
-  const profile = await prisma.terraqoProfessionalProfile.findUnique({
+  const profile = process.env.TERRAQO_CAPABILITY_MODE === "web" ? await publicView("archive",username) : await prisma.terraqoProfessionalProfile.findUnique({
     where: publishedCvProfileWhere(username),
     select: {
       headline: true,
@@ -49,7 +50,7 @@ export default async function PublicCvSectionRoute({ params }: PublicCvSectionPa
   const { username, section } = await params;
   if (!isPublicCvSection(section)) notFound();
 
-  const profile = await prisma.terraqoProfessionalProfile.findUnique({
+  const profile = process.env.TERRAQO_CAPABILITY_MODE === "web" ? await publicView("archive",username) : await prisma.terraqoProfessionalProfile.findUnique({
     where: publishedCvProfileWhere(username),
     select: section === "evidencias" ? publicCvArchiveProfileSelect : publicCvProfileSelect
   });
