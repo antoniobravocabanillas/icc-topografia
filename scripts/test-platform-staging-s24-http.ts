@@ -164,6 +164,9 @@ async function main() {
       }
       return new Response(new Uint8Array(await result.body()), { status: result.status(), headers: result.headers() });
     };
+    const { checkHostedPublicArchive } = await import("./lib/hosted-public-archive");
+    await checkHostedPublicArchive(prisma, anonymous, origin, blobRun, owner.id, owner.terraqoProfessionalProfile.id,
+      `s24-archive-${blobRun}`, worklogIds);
     const selection = await createS24Selection(prisma, { runId: blobRun, ownerId: owner.id, workspaceId: workspaceA.id,
       profileId: owner.terraqoProfessionalProfile.id, worklogIds });
     const { collection } = selection;
@@ -210,9 +213,6 @@ async function main() {
     await mkdir("output/s24-staging-blobs", { recursive: true });
     await writeFile("output/s24-staging-blobs/invited-" + blobRun + ".json", JSON.stringify({runId: blobRun, evidence: invitedEvidence, selectedHashes: selection.records.map(r => createHash("sha256").update(r.selected.bytes).digest("hex"))}, null, 2));
     console.log("PASS S24 invited: selected bytes matched, exclusions denied, same grant and URLs denied after UI revocation before expiry.");
-    const { checkHostedPublicArchive } = await import("./lib/hosted-public-archive");
-    await checkHostedPublicArchive(prisma, anonymous, origin, blobRun, owner.id, owner.terraqoProfessionalProfile.id,
-      `s24-archive-${blobRun}`, worklogIds);
     const { version: publicReviewVersion } = await prisma.terraqoShareCollection.findUniqueOrThrow({ where: { id: collection.id }, select: { version: true } });
     const first = await ownerContext.request.post(reviewsUrl, { headers, data: { collectionId: collection.id, expectedVersion: publicReviewVersion } });
     assert.equal(first.status(), 200);
