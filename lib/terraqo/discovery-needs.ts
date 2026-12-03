@@ -654,8 +654,8 @@ export async function addGrantedEvaluationSources(input: {
   return prisma.$transaction(async tx => {
     // Serialize retry keys per actor across dossiers without locking User before
     // workspace authority locks. The dossier advisory lock excludes source races.
-    await tx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.userId}, 2418))`);
-    await tx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.dossierId}, 2419))`);
+    await tx.$queryRaw(Prisma.sql`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${input.userId}, 2418))`);
+    await tx.$queryRaw(Prisma.sql`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${input.dossierId}, 2419))`);
     const grant = await authorizedEvaluationGrant(tx, { userId: input.userId, grantId: input.payload.grantId, dossierId: input.dossierId });
     if (!grant) throw new DiscoveryNeedsError("No existe autorización vigente para usar esta selección en el expediente.", 403);
     const items = revisionIds.map(id => grant.collection.items.find(item => item.revisionId === id));

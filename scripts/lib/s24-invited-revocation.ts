@@ -108,7 +108,9 @@ export async function verifyInvitedRevocation(input: {
       assert.equal((await observe(actor, row.excluded)).status, 404);
     assert.equal((await observe("stranger", row.selected)).status, 404);
   }
-  const verifyDossier = await duringGrant?.(grantId);
+  let verifyDossier: (() => Promise<void>) | undefined;
+  let dossierFailure: { error: unknown } | undefined;
+  try { verifyDossier = await duringGrant?.(grantId); } catch (error) { dossierFailure = { error }; }
   {
     const access = await ownerContext.newPage();
     try {
@@ -154,6 +156,9 @@ export async function verifyInvitedRevocation(input: {
       assert.ok(!r.headers.get("content-type")?.includes("image/"));
     }
   }
+  assert.ok(Date.now() < Date.parse(ttl));
+  console.log('PASS S24 same grant and byte URLs denied after owner revocation before expiry.');
+  if (dossierFailure) throw dossierFailure.error;
   await verifyDossier?.();
   assert.ok(Date.now() < Date.parse(ttl));
   return {

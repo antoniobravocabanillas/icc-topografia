@@ -184,9 +184,11 @@ async function main() {
       prisma, origin, selection, recipientEmail: emails[1], read, ownerContext, reviewerContext, evaluationDossierId: dossier.id,
       duringGrant: async grantId => {
         const data = { grantId, worklogRevisionIds: revisionIds };
-        const attach = (ctx: typeof reviewerContext, key: string) => ctx.request.post(endpoint, {
-          headers: { ...headers, "Idempotency-Key": key }, data,
-        });
+        const attach = async (ctx: typeof reviewerContext, key: string) => {
+          const response = await ctx.request.post(endpoint, { headers: { ...headers, "Idempotency-Key": key }, data });
+          console.log(`S24_READ ${ctx === reviewerContext ? "reviewer" : "stranger"} dossier-attach ${response.status()}`);
+          return response;
+        };
         assert.ok([403, 404].includes((await attach(strangerContext, randomUUID())).status()));
         const key = randomUUID();
         assert.ok([200, 201].includes((await attach(reviewerContext, key)).status()));
