@@ -4,11 +4,30 @@ const { runWithSafeProgress } = require("./safe-progress.cjs");
 const { resolve } = require("node:path");
 const { assertProductionEnvironment } = require("./production-environment.cjs");
 const stagingSite = "7b506f91-79df-4df2-a8ae-c9a745b4df36";
+const sharedStagingSite = "6b8c43fb-6083-450a-9b85-46a820fb6358";
 
 async function run(stage, { utils }) {
   if (stage === "prepare") {
     try { assertProductionEnvironment(process.env); }
     catch (error) { utils.build.failBuild(error.message); return; }
+  }
+  if (process.env.SITE_ID === sharedStagingSite) {
+    // Shared staging is never a fixture runner. Legacy phase/diagnostic values
+    // cannot select a mutating path here, including in the post-deploy hook.
+    const result = await runWithSafeProgress(process.execPath,
+      ["--import", "tsx", resolve("scripts/verify-shared-staging-readonly.ts"), stage],
+      { cwd: process.cwd(), env: process.env, encoding: "utf8", timeout: 120000, shell: false });
+    const location = /^SHARED_CHECK (?:verify-)?shared-staging-readonly:\d+:\d+ (?:CHECK|P\d{4})$/m.exec(result.stderr || "");
+    if (location) console.log(location[0]);
+    if (result.status === 0) console.log(`PASS shared staging read-only ${stage} commit=${process.env.COMMIT_REF} deploy=${process.env.DEPLOY_ID}`);
+    if (result.status !== 0) utils.build.failBuild((result.stderr || "").includes("Shared staging read-only FAIL: MIGRATION_PENDING.")
+      ? "Shared staging MIGRATION_PENDING: apply pending migrations through the separate procedure; this read-only hook applies no migration."
+      : "Shared staging read-only identity/schema verification failed; no acceptance fixtures were executed.");
+    else if (stage === "verify" && utils.status?.show) utils.status.show({
+      title: "Shared staging read-only checks passed",
+      summary: "Identity, migration ledger and private schema verified. Authenticated acceptance remains a separate isolated gate.",
+    });
+    return;
   }
   if (process.env.SITE_ID !== stagingSite) {
     if (process.env.PLATFORM_STAGING_CLOUD_CONFIRM) utils.build.failBuild("Staging gate configured on a different site.");
