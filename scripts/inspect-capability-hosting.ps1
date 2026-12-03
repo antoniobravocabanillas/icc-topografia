@@ -12,7 +12,7 @@ try {
   $reports = foreach ($id in $siteIds) {
     $site = Invoke-RestMethod -Uri "https://api.netlify.com/api/v1/sites/$id" -Headers $headers
     if ($site.id -ne $id -or $site.account_id -ne $accountId) { throw 'Site identity mismatch' }
-    $entries = @(Invoke-RestMethod -Uri "https://api.netlify.com/api/v1/accounts/$accountId/env?site_id=$id" -Headers $headers)
+    $entries = Invoke-RestMethod -Uri "https://api.netlify.com/api/v1/accounts/$accountId/env?site_id=$id" -Headers $headers
     $unsafeValues = @($entries | Where-Object { @($_.values | Where-Object value -Match '(postgres(ql)?|mysql|mongodb(\+srv)?|redis|rediss|prisma(\+postgres)?):\/\/|[?&]api_key=').Count } | Select-Object -ExpandProperty key)
     [PSCustomObject]@{
       siteId = $id; name = $site.name; origin = $site.ssl_url

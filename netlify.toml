@@ -1,5 +1,6 @@
 [build]
-  command = "npm run build"
+  command = "node scripts/build-isolated-capability.mjs"
+  functions = "deploy/capability/functions"
   publish = ".next"
 
 [build.environment]

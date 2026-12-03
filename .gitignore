@@ -25,3 +25,4 @@ deno.lock
 
 # Candidate identity generated only by the isolated staging build.
 public/__terraqo_staging_candidate.json
+public/__terraqo_capability_candidate.json
