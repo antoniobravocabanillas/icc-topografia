@@ -3,10 +3,21 @@ const { spawnSync } = require("node:child_process");
 const { runWithSafeProgress } = require("./safe-progress.cjs");
 const { resolve } = require("node:path");
 const { assertProductionEnvironment } = require("./production-environment.cjs");
+const { assertWebEnvironment, assertServiceEnvironment, SERVICE_SITE_ID } = require("../../scripts/lib/capability-hosting.cjs");
 const stagingSite = "7b506f91-79df-4df2-a8ae-c9a745b4df36";
 const sharedStagingSite = "6b8c43fb-6083-450a-9b85-46a820fb6358";
 
 async function run(stage, { utils }) {
+  // Capability installations never inherit the monolith's mutating build runner.
+  // The service's fixed site identity also prevents silently omitting the mode.
+  if (process.env.TERRAQO_CAPABILITY_MODE || process.env.SITE_ID === SERVICE_SITE_ID) {
+    try {
+      if (process.env.TERRAQO_CAPABILITY_MODE === "web") assertWebEnvironment(process.env);
+      else assertServiceEnvironment(process.env);
+    } catch (error) { utils.build.failBuild(error.message); return; }
+    console.log(`PASS capability ${process.env.TERRAQO_CAPABILITY_MODE} ${stage} environment boundary; S24 remains an independent operator run.`);
+    return;
+  }
   if (stage === "prepare") {
     try { assertProductionEnvironment(process.env); }
     catch (error) { utils.build.failBuild(error.message); return; }

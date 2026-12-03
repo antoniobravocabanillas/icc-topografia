@@ -1,9 +1,12 @@
+import { isolatedNativeFunctionResponse } from "../../lib/capability/native-function-guard";
 import {
   resolveBillingReconcileSecret,
   resolveScheduledJobTargets,
 } from "../../lib/terraqo/scheduled-job-targets";
 
 async function complaintsMail() {
+  const blocked = isolatedNativeFunctionResponse();
+  if (blocked) return blocked;
  const secret=resolveBillingReconcileSecret();
  if(!secret)return new Response("Not configured",{status:503});
  let target:string;

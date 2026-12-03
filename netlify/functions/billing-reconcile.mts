@@ -1,3 +1,4 @@
+import { isolatedNativeFunctionResponse } from "../../lib/capability/native-function-guard";
 import {
   resolveBillingReconcileSecret,
   resolveScheduledJobTargets,
@@ -5,6 +6,8 @@ import {
 
 // Runs independently of browser activity. Never stores customer data in scheduler logs.
 async function billingReconcile() {
+  const blocked = isolatedNativeFunctionResponse();
+  if (blocked) return blocked;
   const secret=resolveBillingReconcileSecret();
   if(!secret) return new Response("Billing reconciliation is not configured",{status:503});
   let target:string;

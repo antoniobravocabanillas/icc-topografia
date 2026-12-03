@@ -1,3 +1,4 @@
+import { isolatedNativeFunctionResponse } from "../../lib/capability/native-function-guard";
 import { runEducationCleanupWorker } from "../../lib/terraqo/education-cleanup-job";
 import {
   resolveDocumentCleanupSecret,
@@ -5,6 +6,8 @@ import {
 } from "../../lib/terraqo/scheduled-job-targets";
 
 const cleanupBackground = async (request: Request) => {
+  const blocked = isolatedNativeFunctionResponse();
+  if (blocked) return blocked;
   try {
     await runEducationCleanupWorker(request, { fetch, secret: resolveDocumentCleanupSecret(),
       targets: resolveScheduledJobTargets(),

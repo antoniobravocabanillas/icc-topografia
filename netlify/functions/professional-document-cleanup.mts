@@ -1,3 +1,4 @@
+import { isolatedNativeFunctionResponse } from "../../lib/capability/native-function-guard";
 import {
   resolveDocumentCleanupSecret,
   resolveScheduledJobTargets,
@@ -5,6 +6,8 @@ import {
 
 // Retry private storage compensation without logging identities, keys or content.
 const cleanup = async () => {
+  const blocked = isolatedNativeFunctionResponse();
+  if (blocked) return blocked;
   const secret = resolveDocumentCleanupSecret();
   if (!secret || secret.length < 32) return new Response("Not configured", {status:503});
   let target: string;

@@ -1,3 +1,4 @@
+import { isolatedNativeFunctionResponse } from "../../lib/capability/native-function-guard";
 import { queueEducationCleanup } from "../../lib/terraqo/education-cleanup-job";
 import {
   resolveDocumentCleanupSecret,
@@ -7,6 +8,8 @@ import {
 // Scheduled Functions have 30 seconds. Only the bounded invocation request
 // runs here; storage/SQL work belongs to the authenticated background worker.
 const scheduledCleanup = async () => {
+  const blocked = isolatedNativeFunctionResponse();
+  if (blocked) return blocked;
   try {
     await queueEducationCleanup({ fetch, secret: resolveDocumentCleanupSecret(),
       targets: resolveScheduledJobTargets(),

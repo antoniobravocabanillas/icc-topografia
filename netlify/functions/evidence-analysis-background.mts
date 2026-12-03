@@ -1,6 +1,6 @@
+import { isolatedNativeFunctionResponse } from "../../lib/capability/native-function-guard";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { processEvidenceAnalysisJob } from "../../lib/terraqo/evidence-analysis";
 
 const payloadSchema = z.object({ jobId: z.string().min(10).max(80) }).strict();
 
@@ -14,9 +14,12 @@ function authorized(request: Request) {
 }
 
 const evidenceAnalysisBackground = async (request: Request) => {
+  const blocked = isolatedNativeFunctionResponse();
+  if (blocked) return blocked;
   if (request.method !== "POST" || !authorized(request)) return;
   const parsed = payloadSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return;
+  const { processEvidenceAnalysisJob } = await import("../../lib/terraqo/evidence-analysis");
   await processEvidenceAnalysisJob(parsed.data.jobId);
 };
 

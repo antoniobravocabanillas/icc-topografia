@@ -1,6 +1,6 @@
+import { isolatedNativeFunctionResponse } from "../../lib/capability/native-function-guard";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { processCvImportJob } from "../../lib/server/cv-import-extraction";
 
 const payloadSchema = z.object({ importId: z.string().min(10).max(80) }).strict();
 
@@ -14,10 +14,13 @@ function authorized(request: Request) {
 }
 
 const cvImportBackground = async (request: Request) => {
+  const blocked = isolatedNativeFunctionResponse();
+  if (blocked) return blocked;
   if (request.method !== "POST" || !authorized(request)) return;
   const parsed = payloadSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return;
   // The worker claim is atomic, so Netlify retries or duplicate dispatches cannot process a CV twice.
+  const { processCvImportJob } = await import("../../lib/server/cv-import-extraction");
   await processCvImportJob(parsed.data.importId);
 };
 
