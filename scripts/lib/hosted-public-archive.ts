@@ -93,6 +93,8 @@ export async function checkHostedPublicArchive(db: PrismaClient, anonymous: Brow
       try {
         await Promise.all([applied.then(response => checkRange(response, "browser", width)),
           page.getByRole("button", { name: "Aplicar fechas", exact: true }).click()]);
+        await verify(page).toHaveURL(new URL(`?from=2026-10-27&to=2026-10-28`, archive).href);
+        await verify(page.getByText("1 bitácora en este resultado", { exact: true })).toBeVisible();
       } catch (error) {
         const formState = await page.getByRole("button", { name: "Aplicar fechas", exact: true }).evaluate(button => {
           const form = (button as HTMLButtonElement).form;
@@ -103,8 +105,6 @@ export async function checkHostedPublicArchive(db: PrismaClient, anonymous: Brow
           ...formState, pageErrors, alerts: await page.getByRole("alert").allTextContents() })}`);
         throw error;
       }
-      await verify(page).toHaveURL(new URL(`?from=2026-10-27&to=2026-10-28`, archive).href);
-      await verify(page.getByText("1 bitácora en este resultado", { exact: true })).toBeVisible();
       const filtered = new URL(page.url());
       assert.equal(filtered.searchParams.get("from"), "2026-10-27");
       assert.equal(filtered.searchParams.get("to"), "2026-10-28");
