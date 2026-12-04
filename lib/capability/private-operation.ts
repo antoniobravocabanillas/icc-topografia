@@ -1,3 +1,4 @@
+import { matchesCapabilitySite } from "./site-identity";
 import { NextRequest } from "next/server";
 import { boundedBody, isValidSignature, operationFor, requestSignature, safeQuery, serviceOrigin } from "./transport";
 
@@ -13,7 +14,7 @@ export function privateOperation<C>(run: (request: NextRequest, context: C) => R
       return new Response(null,{status:404,headers});
     };
     if (process.env.TERRAQO_CAPABILITY_MODE !== "service") return reject("mode");
-    if (url.origin !== serviceOrigin) return reject("origin");
+    if (!matchesCapabilitySite(request, serviceOrigin, "3f04600d-561a-4843-a662-82cb417d1170")) return reject("origin");
     if (!op || op.startsWith("view.") || !safeQuery(url) || request.headers.has("next-action")) return reject("operation");
     if (!/^\d{13}$/.test(time) || Math.abs(Date.now()-Number(time)) > 30000) return reject("time");
     if (!/^[a-f0-9]{64}$/.test(key)) return reject("config");

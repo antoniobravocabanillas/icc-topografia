@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Direct Node tests exercise the CommonJS build-plugin policy. */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { assertWebEnvironment, assertServiceEnvironment, WEB_SITE_ID, SERVICE_SITE_ID, WEB_ORIGIN, SERVICE_ORIGIN } = require("./lib/capability-hosting.cjs");

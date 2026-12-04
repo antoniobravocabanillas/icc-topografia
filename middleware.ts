@@ -1,3 +1,4 @@
+import { matchesCapabilitySite } from "./lib/capability/site-identity";
 import { boundedBody, isValidSignature, operationFor, requestSignature, safeQuery, webOrigin, serviceOrigin, isPublicAsset } from "./lib/capability/transport";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
@@ -77,7 +78,7 @@ export async function middleware(request: NextRequest) {
     const url = request.nextUrl;
     const deny = (reason = "route") => new NextResponse(null, {status: 404, headers: {"cache-control":"private, no-store", ...(mode === "service" && url.pathname === "/api/health" ? {"x-terraqo-capability-check":"middleware-"+reason} : {})}});
     const expected = mode === "web" ? webOrigin : serviceOrigin;
-    if (url.hostname !== new URL(expected).hostname || !safeQuery(url) || request.headers.has("next-action")) return deny("origin-or-operation");
+    if (!matchesCapabilitySite(request, expected, mode === "web" ? "7b506f91-79df-4df2-a8ae-c9a745b4df36" : "3f04600d-561a-4843-a662-82cb417d1170") || !safeQuery(url) || request.headers.has("next-action")) return deny("origin-or-operation");
     const op = operationFor(request.method, url.pathname);
     if (mode === "web") {
       if (request.method === "GET" && isPublicAsset(url.pathname)) return NextResponse.next();

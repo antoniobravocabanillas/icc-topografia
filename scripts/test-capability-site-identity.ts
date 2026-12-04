@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import { matchesCapabilitySite } from "../lib/capability/site-identity";
+import { serviceOrigin } from "../lib/capability/transport";
+const actual = "3f04600d-561a-4843-a662-82cb417d1170";
+const runtime = globalThis as typeof globalThis & { Netlify?: { context: { url?: string; site: { id: string; url?: string } } } };
+const internal = new Request("http://localhost:8888/api/health", {headers:{host:new URL(serviceOrigin).host}});
+assert.equal(matchesCapabilitySite(internal,serviceOrigin,actual),false);
+runtime.Netlify = {context:{url:serviceOrigin+"/api/health",site:{id:actual}}};
+assert.equal(matchesCapabilitySite(internal,serviceOrigin,actual),true);
+assert.equal(matchesCapabilitySite(internal,serviceOrigin,"other-site"),false);
+runtime.Netlify.context.url="https://other.invalid/api/health";
+assert.equal(matchesCapabilitySite(internal,serviceOrigin,actual),false);
+runtime.Netlify.context={site:{id:actual,url:serviceOrigin}};
+assert.equal(matchesCapabilitySite(internal,serviceOrigin,actual),true);
+assert.equal(matchesCapabilitySite(new Request("http://localhost:8888", {headers:{"x-forwarded-host":new URL(serviceOrigin).host}}),serviceOrigin,actual),false);
+delete runtime.Netlify;
+console.log("PASS site identity bound to platform context and canonical host");
