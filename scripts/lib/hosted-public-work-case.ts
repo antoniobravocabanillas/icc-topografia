@@ -47,12 +47,21 @@ export async function checkHostedPublicWorkCase({
 
   let stage = "fixture preconditions";
   let checkpoint = "fixture-prior-review";
-  let lastHttp: { status: number; expected: number } | undefined;
+  let lastHttp: { status: number; expected: number; mediaStage?: string; trace?: string; netlifyRequest?: string } | undefined;
   async function http(label: string, request: () => Promise<APIResponse>, expected: number) {
     checkpoint = label;
     lastHttp = undefined;
     const response = await request();
     lastHttp = { status: response.status(), expected };
+    if (response.status() !== expected) {
+      const headers = response.headers();
+      const stage = headers["x-terraqo-media-stage"];
+      const trace = headers["x-terraqo-media-trace"];
+      const requestId = headers["x-nf-request-id"];
+      if (/^(pre-authorization|media-lookup|blob-read|post-authorization|response)$/.test(stage ?? "")) lastHttp.mediaStage = stage;
+      if (/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(trace ?? "")) lastHttp.trace = trace;
+      if (/^[A-Z0-9]{26}$/.test(requestId ?? "")) lastHttp.netlifyRequest = requestId;
+    }
     assert.equal(response.status(), expected);
     return response;
   }

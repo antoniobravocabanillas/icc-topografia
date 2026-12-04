@@ -59,6 +59,15 @@ export async function forwardCapability(request: Request, internal = false): Pro
       const value = upstream.headers.get(name);
       if (value) responseHeaders.set(name, value);
     }
+    if (operation === "case.media" && upstream.status >= 500) {
+      const stage = upstream.headers.get("x-terraqo-media-stage") ?? "";
+      const trace = upstream.headers.get("x-terraqo-media-trace") ?? "";
+      if (/^(pre-authorization|media-lookup|blob-read|post-authorization|response)$/.test(stage) &&
+          /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(trace)) {
+        responseHeaders.set("x-terraqo-media-stage", stage);
+        responseHeaders.set("x-terraqo-media-trace", trace);
+      }
+    }
     responseHeaders.set("cache-control", "private, no-store");
     for (const cookie of upstream.headers.getSetCookie()) {
       if (cookiePattern.test(cookie.split("=", 1)[0]) && !/;\s*domain=/i.test(cookie))

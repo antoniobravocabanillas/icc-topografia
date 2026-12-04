@@ -42,6 +42,18 @@ async function main() {
     assert.equal(response.headers.get("cache-control"),"private, no-store");
     assert.equal((await forwardCapability(new Request(webOrigin+"/api/internal/capability/views/admin-shell"))).status,404);
     assert.equal(calls,2);
+    const trace = "8c8cb09d-77bd-4c13-9073-1083881698e7";
+    const mediaRequest = new Request(webOrigin + "/api/public/cv/persona/trabajos/caso/media/archivo");
+    for (const [stage, allowed] of [["blob-read",true],["unexpected-detail",false]] as const) {
+      globalThis.fetch = async () => new Response(null, { status:500, headers:{
+        "x-terraqo-media-stage":stage, "x-terraqo-media-trace":trace, "x-private-token":"synthetic",
+      }});
+      const result = await forwardCapability(mediaRequest);
+      assert.equal(result.status,500);
+      assert.equal(result.headers.get("x-terraqo-media-stage"),allowed ? stage : null);
+      assert.equal(result.headers.get("x-terraqo-media-trace"),allowed ? trace : null);
+      assert.equal(result.headers.get("x-private-token"),null);
+    }
   } finally {
     globalThis.fetch = savedFetch;
     if (mode === undefined) delete process.env.TERRAQO_CAPABILITY_MODE; else process.env.TERRAQO_CAPABILITY_MODE=mode;

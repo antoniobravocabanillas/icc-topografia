@@ -94,9 +94,20 @@ async function main() {
     // Preserve only the verifier's synthetic fixture identities if it fails.
     // Raw driver exceptions and request URLs never enter the receipt.
     if (exitCode !== 0) {
+      let caseFailure: Record<string, unknown> | undefined;
       let cleanup: Record<string, unknown> | undefined;
       for (const line of result.stderr.split(/\r?\n/)) {
         try {
+          if (line.startsWith("S24_WORK_CASE_FAILURE ")) {
+            const item = JSON.parse(line.slice("S24_WORK_CASE_FAILURE ".length));
+            if (/^[a-z0-9-]{1,60}$/.test(item.checkpoint) && Number.isInteger(item.status) && Number.isInteger(item.expected)) {
+              caseFailure = { checkpoint: item.checkpoint, status: item.status, expected: item.expected };
+              if (/^(pre-authorization|media-lookup|blob-read|post-authorization|response)$/.test(item.mediaStage)) caseFailure.mediaStage = item.mediaStage;
+              if (/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(item.trace)) caseFailure.trace = item.trace;
+              if (/^[A-Z0-9]{26}$/.test(item.netlifyRequest)) caseFailure.netlifyRequest = item.netlifyRequest;
+            }
+            continue;
+          }
           const value = JSON.parse(line);
           if (value.runId !== manifest.runId || !/^[a-f0-9]{12}$/.test(value.databaseFixtureId) || !["matched", "failed"].includes(value.databaseCleanup)) continue;
           const suffix = value.databaseFixtureId as string;
@@ -106,7 +117,7 @@ async function main() {
       }
       await mkdir("output/capability-hosting", { recursive: true });
       await writeFile("output/capability-hosting/s24-failed.json", JSON.stringify({ passed: false, candidate, runId: manifest.runId,
-        exitCode, cleanup: cleanup ?? "unknown; inspect exact owned run before retrying", blobManifest: "output/capability-s24-blobs/active.json" }, null, 2));
+        exitCode, caseFailure, cleanup: cleanup ?? "unknown; inspect exact owned run before retrying", blobManifest: "output/capability-s24-blobs/active.json" }, null, 2));
     }
     assert.equal(exitCode, 0, "Existing S24 verifier failed");
     assert.ok(acceptance, "S24 verifier did not emit its successful cleanup receipt");
