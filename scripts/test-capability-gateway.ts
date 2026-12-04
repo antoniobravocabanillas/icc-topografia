@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { forwardCapability } from "../lib/capability/gateway";
-import { requestSignature, serviceOrigin, webOrigin } from "../lib/capability/transport";
+import { operationFor, requestSignature, serviceOrigin, webOrigin } from "../lib/capability/transport";
 
 async function main() {
+  const listPath = "/api/public/cv/perfil/trabajos/paginas/";
+  for (const selector of ["resumen", "inicio", "desde-caso_1", "desde-" + "a".repeat(160)]) {
+    assert.equal(operationFor("GET", listPath + selector), "case.list");
+    assert.equal(operationFor("POST", listPath + selector), null);
+  }
+  for (const selector of ["1", "desde-", "desde-" + "a".repeat(161), "desde-a/b", "otro"]) {
+    assert.equal(operationFor("GET", listPath + selector), null);
+  }
   const site = "3f04600d-561a-4843-a662-82cb417d1170";
   const key = randomBytes(32).toString("hex");
   const savedFetch = globalThis.fetch;

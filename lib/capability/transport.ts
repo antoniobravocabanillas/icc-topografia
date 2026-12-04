@@ -23,7 +23,7 @@ const routes: Route[] = [
   ["GET", /^\/api\/v1\/profiles\/[\w-]{1,160}\/evidence$/, "evidence.list"],
   ["GET", /^\/api\/v1\/profiles\/[\w-]{1,160}\/evidence\/activity$/, "evidence.calendar"],
   ["GET", /^\/api\/public\/cv\/[\w-]{1,160}\/worklogs\/[\w-]{1,160}$/, "evidence.media"],
-  ["GET", /^\/api\/public\/cv\/[\w-]{1,160}\/trabajos\/paginas\/\d{1,6}$/, "case.list"],
+  ["GET", /^\/api\/public\/cv\/[\w-]{1,160}\/trabajos\/paginas\/(?:resumen|inicio|desde-[a-zA-Z0-9_-]{1,160})$/, "case.list"],
   ["GET", /^\/api\/public\/cv\/[\w-]{1,160}\/trabajos\/[\w-]{1,160}$/, "case.read"],
   ["GET", /^\/api\/public\/cv\/[\w-]{1,160}\/trabajos\/[\w-]{1,160}\/media\/[\w-]{1,160}$/, "case.media"],
   ["GET", /^\/admin\/publicaciones$/, "view.review-console"],
