@@ -19,7 +19,20 @@ export function privateOperation<C>(run: (request: NextRequest, context: C) => R
     if (!/^\d{13}$/.test(time) || Math.abs(Date.now()-Number(time)) > 30000) return reject("time");
     if (!/^[a-f0-9]{64}$/.test(key)) return reject("config");
     const body = await boundedBody(request.clone());
-    if (!body || !isValidSignature(request.headers.get("x-terraqo-signature") ?? "", await requestSignature(key,op,time,request,body))) return reject("signature");
+    if (!body || !isValidSignature(request.headers.get("x-terraqo-signature") ?? "", await requestSignature(key,op,time,request,body))) {
+      if (url.pathname === "/api/health" && body) {
+        const deny = reject("signature");
+        // Report only shape for the credential-free health check.
+        deny.headers.set("x-terraqo-health-inputs", [
+          request.method === "GET" ? "get" : "other-method",
+          url.search ? "query" : "no-query", body.byteLength ? "body" : "no-body",
+          /(?:authjs|next-auth)\./.test(request.headers.get("cookie") ?? "") ? "auth-cookie" : "no-auth-cookie",
+          /^[a-f0-9]{64}$/.test(request.headers.get("x-terraqo-signature") ?? "") ? "signature" : "no-signature"
+        ].join(","));
+        return deny;
+      }
+      return reject("signature");
+    }
     return run(request, context);
   };
 }

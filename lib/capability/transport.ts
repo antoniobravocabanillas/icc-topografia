@@ -46,7 +46,6 @@ export function isPublicAsset(path: string) {
 
 export const forwardedHeaders = [
   "accept", "content-type", "cookie", "origin", "idempotency-key", "x-auth-return-redirect",
-  "rsc", "next-router-state-tree", "next-url", "next-router-prefetch",
 ] as const;
 
 export function safeQuery(url: URL) {
@@ -66,8 +65,15 @@ function hexadecimal(bytes: ArrayBuffer) {
 export async function requestSignature(secret: string, operation: string, time: string, request: Request, body: ArrayBuffer) {
   if (!/^[a-f0-9]{64}$/.test(secret)) throw new Error("Invalid transport configuration");
   const url = new URL(request.url);
-  const envelope = JSON.stringify([2, webOrigin, serviceOrigin, operation, time, request.method, url.pathname, url.search,
-    ...forwardedHeaders.map(name => name === "cookie" ? (request.headers.get(name) ?? "").split(";").map(part=>part.trim()).filter(part=>/^(?:__Secure-|__Host-)?(?:authjs|next-auth)\.(?:session-token(?:\.\d+)?|csrf-token|callback-url)=/.test(part)).join("; ") : request.headers.get(name) ?? ""), hexadecimal(await crypto.subtle.digest("SHA-256", body))]);
+  // Next and the CDN may negotiate Accept or add routing headers. The
+  // private service handles JSON and binary APIs only. Bind every input that
+  // selects identity, authorization, content parsing or mutation semantics.
+  const authCookies = (request.headers.get("cookie") ?? "").split(";").map(part => part.trim())
+    .filter(part => /^(?:__Secure-|__Host-)?(?:authjs|next-auth)\.(?:session-token(?:\.\d+)?|csrf-token|callback-url)=/.test(part)).sort();
+  const mutation = request.method !== "GET";
+  const semanticHeaders = mutation ? ["origin","content-type","idempotency-key","x-auth-return-redirect"].map(name => request.headers.get(name) ?? "") : [];
+  const envelope = JSON.stringify([3, webOrigin, serviceOrigin, operation, time, request.method, url.pathname,
+    [...url.searchParams.entries()], authCookies, semanticHeaders, hexadecimal(await crypto.subtle.digest("SHA-256", body))]);
   const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return hexadecimal(await crypto.subtle.sign("HMAC", key, encoder.encode(envelope)));
 }
